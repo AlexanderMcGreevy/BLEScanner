@@ -1,0 +1,103 @@
+# XcodeGen spec. The generated BLEScanner.xcodeproj is committed, so you only
+# need XcodeGen (`brew install xcodegen`) if you change this file:
+#   xcodegen generate
+name: BLEScanner
+options:
+  bundleIdPrefix: com.alexandermcgreevy
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    # Pick your team in Xcode: target BLEScanner → Signing & Capabilities.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  BLECore:
+    path: BLECore
+
+targets:
+  BLEScanner:
+    type: application
+    platform: iOS
+    sources:
+      - path: BLEScanner
+    dependencies:
+      - package: BLECore
+    info:
+      path: BLEScanner/Info.plist
+      properties:
+        CFBundleDisplayName: BLE Scanner
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # The only declared capabilities: the Bluetooth and location usage descriptions.
+        NSBluetoothAlwaysUsageDescription: BLE Scanner listens for nearby Bluetooth devices so you can see what they broadcast. It only reads; it never changes your devices.
+        NSLocationWhenInUseUsageDescription: Each sighting is stamped with where your phone was, so you can see where a device was seen. Location never leaves your phone.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alexandermcgreevy.BLEScanner
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+
+  BLEScannerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: BLEScannerTests
+    dependencies:
+      - target: BLEScanner
+      - package: BLECore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.alexandermcgreevy.BLEScannerTests
+
+  BLEScannerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: BLEScannerUITests
+    dependencies:
+      - target: BLEScanner
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.alexandermcgreevy.BLEScannerUITests
+        TEST_TARGET_NAME: BLEScanner
+        # XCUITest's APIs predate strict concurrency checking.
+        SWIFT_VERSION: "5.0"
+
+schemes:
+  BLEScanner:
+    build:
+      targets:
+        BLEScanner: all
+        BLEScannerTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - BLEScannerTests
+  # A slower UI walk-through of every screen with pretend devices (screenshots attached to the result).
+  ScreenTour:
+    build:
+      targets:
+        BLEScanner: all
+        BLEScannerUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - BLEScannerUITests

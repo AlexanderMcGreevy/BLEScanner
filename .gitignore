@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+BLECore/.build/
+BLECore/.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcresult
