@@ -230,6 +230,36 @@ import Testing
         try await target.undoMerge(recordID)
         #expect(try await target.profileSummaries().count == 3)
     }
+
+    /// A wrong automatic link can be split off again, losing nothing.
+    @Test func linkedAddressCanBeSplitOff() async throws {
+        let (_, store) = try makeStore()
+        let oldID = UUID(), newID = UUID()
+        try await store.record([sighting(oldID, t0), sighting(oldID, t0 + 120)], location: nil)
+        var linked = sighting(newID, t0 + 200)
+        linked.linkedFrom = oldID
+        try await store.record([linked, sighting(newID, t0 + 320)], location: nil)
+        let profileID = try #require(try await store.profileID(forPeripheral: oldID))
+        try await store.setNickname("Kitchen", for: profileID)
+        #expect(try await store.profileID(forPeripheral: newID) == profileID)
+        #expect(try await store.profileSummaries().count == 1)
+
+        let splitID = try #require(try await store.splitOff([newID]))
+        let summaries = try await store.profileSummaries()
+        #expect(summaries.count == 2)
+        let original = try #require(summaries.first { $0.id == profileID })
+        let split = try #require(summaries.first { $0.id == splitID })
+        #expect(original.peripheralIDs == [oldID])
+        #expect(original.sightingCount == 2)
+        #expect(original.lastSeen == t0 + 120)
+        #expect(original.nickname == "Kitchen")   // owner data stays
+        #expect(split.peripheralIDs == [newID])
+        #expect(split.sightingCount == 2)
+        #expect(split.firstSeen == t0 + 200)
+        #expect(try await store.mergeSuggestions().isEmpty)   // and they're not suggested again
+        // The last ID can't be split off a profile.
+        #expect(try await store.splitOff([oldID]) == nil)
+    }
 }
 
 @Suite struct RecorderTests {
@@ -250,6 +280,42 @@ import Testing
         #expect(stats.sightings == 5)   // t = 0, 120, 240, 360, 480 s
         #expect(stats.profiles == 1)
         #expect(stats.payloads == 1)
+    }
+
+    /// A phone that changes its address keeps one row and one profile.
+    @MainActor @Test func addressChangeKeepsOneDeviceAndProfile() async throws {
+        let store = Persistence(modelContainer: try ModelContainer.bleScanner(inMemory: true))
+        let live = LiveDeviceStore()
+        let recorder = SightingRecorder(persistence: store, live: live, location: nil)
+        let base = Date().addingTimeInterval(-60)
+        let oldID = UUID(), newID = UUID(), neighbour = UUID()
+        func phone(_ id: UUID, _ seconds: Double, rssi: Int, seed: Int) -> Discovery {
+            Discovery(peripheralID: id, peripheralName: nil, rssi: rssi,
+                      advertisement: AdvertisementSnapshot(manufacturerData: Data([0x4C, 0x00, 0x10, 0x05, 0x1B, 0x18,
+                                                                                  UInt8(seed & 0xFF), 0x10, 0x44]),
+                                                           isConnectable: false),
+                      timestamp: base + seconds)
+        }
+        for step in 0..<40 {   // 20 s on the old address, while a second phone sits further away
+            await recorder.handle(phone(oldID, Double(step) * 0.5, rssi: -60, seed: step))
+            await recorder.handle(phone(neighbour, Double(step) * 0.5 + 0.1, rssi: -85, seed: step * 3))
+        }
+        for step in 41..<80 {  // then the first phone switches address
+            await recorder.handle(phone(newID, Double(step) * 0.5, rssi: -61, seed: step))
+            await recorder.handle(phone(neighbour, Double(step) * 0.5 + 0.1, rssi: -85, seed: step * 3))
+        }
+        await recorder.flushUI()
+        await recorder.flushDatabase()
+
+        #expect(live.devices.count == 2)
+        let phoneRow = try #require(live.devices[oldID])
+        #expect(phoneRow.peripheralIDs == [oldID, newID])
+        #expect(phoneRow.peripheralID == newID)
+        let summaries = try await store.profileSummaries()
+        #expect(summaries.count == 2)
+        let profile = try #require(summaries.first { $0.peripheralIDs.contains(oldID) })
+        #expect(Set(profile.peripheralIDs) == [oldID, newID])
+        #expect(try await store.profileID(forPeripheral: newID) == profile.id)
     }
 
     /// The whole pipeline, driven by the fake scanner: every device gets a profile and shows up live.

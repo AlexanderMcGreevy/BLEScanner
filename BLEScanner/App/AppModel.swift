@@ -29,6 +29,14 @@ final class AppModel {
         }
     }
 
+    /// Combine peripheral IDs that are one device changing its address (see `RotationLinker`).
+    var followAddressChanges: Bool {
+        didSet {
+            UserDefaults.standard.set(followAddressChanges, forKey: "followAddressChanges")
+            Task { [recorder, followAddressChanges] in await recorder.setLinkingEnabled(followAddressChanges) }
+        }
+    }
+
     private var stateTask: Task<Void, Never>?
     private var maintenanceTask: Task<Void, Never>?
 
@@ -45,7 +53,11 @@ final class AppModel {
         self.persistence = persistence
         self.usesFakeScanner = usesFakeScanner
         keepScreenAwake = UserDefaults.standard.object(forKey: "keepScreenAwake") as? Bool ?? true
-        recorder = SightingRecorder(persistence: persistence, live: live, location: location)
+        let follow = UserDefaults.standard.object(forKey: "followAddressChanges") as? Bool ?? true
+        followAddressChanges = follow
+        var linking = RotationLinker.Settings()
+        linking.isEnabled = follow
+        recorder = SightingRecorder(persistence: persistence, live: live, location: location, linking: linking)
     }
 
     func launch() async {
@@ -103,8 +115,13 @@ final class AppModel {
         }
     }
 
+    /// The finder is on screen: keep the screen on whatever the setting says.
+    var isFinding = false {
+        didSet { applyIdleTimer() }
+    }
+
     private func applyIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = keepScreenAwake && isScanning
+        UIApplication.shared.isIdleTimerDisabled = (keepScreenAwake && isScanning) || isFinding
     }
 
     // MARK: Data changes

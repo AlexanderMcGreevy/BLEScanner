@@ -54,7 +54,17 @@ Before you start: Xcode → BLEScanner target → Signing & Capabilities → pic
 - [ ] Xiaomi-style sensors (LYWSD03MMC and similar) often carry their address in service data FE95. A "likely" candidate should appear after a few minutes.
 - [ ] Accept and Dismiss both work; an accepted address appears in the JSON export.
 
+## Address changes, distance and the finder
+- [ ] In a busy place, the Nearby count stays roughly steady instead of climbing every second. The footer says how many address changes were followed.
+- [ ] Your own iPhone or AirPods (unpaired from this phone, or a friend's) keep one row for 20+ minutes; the device page lists several addresses and "Changes its address about every …".
+- [ ] Nameless look-alikes collapse into a group ("8 × iPhone, iPad, Mac or Watch"); tapping opens it.
+- [ ] Closest first: walk up to a device and it moves to the top within a few seconds. Note how far off the "≈ m" estimate is for a couple of your devices.
+- [ ] Swipe right on a device → Find. Beeps get faster and higher as you walk towards it, and "Getting closer / farther" follows. Works with the ringer switch on silent.
+- [ ] Find direction: hold the phone flat against your chest, turn a slow full circle. The arrow should point roughly towards the device (within about 45°). Try it with the device 3–5 m away.
+- [ ] If a row ever merges two different devices, "Split off" on its page separates them.
+
 ## Things worth noting for tuning
 - How big the database gets after a day (Settings → Storage).
 - Whether the list stays smooth with many devices.
-- Whether any device splits into many profiles that *aren't* phones, AirPods or trackers.
+- Whether any device still splits into many profiles, and what kind it is (the device page shows its broadcast).
+- Whether the finder's distance estimates run consistently high or low (tune `DistanceEstimator` in BLECore).

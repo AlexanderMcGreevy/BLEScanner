@@ -15,6 +15,7 @@
 		258643ECB3EFBCBF8F862984 /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FD88F83DE3A495A54AF3B3 /* Persistence.swift */; };
 		2DFECD68AE232C8A1696032C /* DTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58D8391FC843937DDFC20592 /* DTOs.swift */; };
 		4267B78B55C71D158D0FC1EC /* ExportFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68DBFF2947A3A66D7D61720 /* ExportFiles.swift */; };
+		432FA2BC0926C097D4BB97A1 /* FinderFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85F63225772DF88918C8D5E0 /* FinderFeedback.swift */; };
 		43DBA7CAA2DE75CDD7F21015 /* PresenceSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8EB6BE6550BA9ADAA7BF73 /* PresenceSection.swift */; };
 		46B06C4A1B49EBE3B90591C7 /* GATTViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B0F787E76C6C1CF195DBEA /* GATTViews.swift */; };
 		485D7DCF6895309A60212393 /* Persistence+Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD54A5A7A3D8A05599A0E39 /* Persistence+Backup.swift */; };
@@ -23,6 +24,7 @@
 		61DE4B71839142AB5A4F4346 /* BLEScanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2BE21462D24AB141161DC34 /* BLEScanning.swift */; };
 		63828E7707E543B92F2DE54A /* SignalSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2515B56050AEC067CB0FCF11 /* SignalSection.swift */; };
 		7B7F5F69569DD0E529FAE149 /* SchemaV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543FBD8A885420EF604A941 /* SchemaV1.swift */; };
+		7D9E2B333FF942302944B341 /* FinderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB67478BB688A135EEB4CFD /* FinderView.swift */; };
 		88722345D96AEEE56119D560 /* BLEScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B72279823F1FD0982025F6 /* BLEScannerApp.swift */; };
 		8C2A801476C27E8C3B612536 /* HistorySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500EAC69E587AA3566D6FECE /* HistorySection.swift */; };
 		95DA82BF8F1B8A744A69DB78 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B4073E31033264F3B91D83 /* AppModel.swift */; };
@@ -76,6 +78,7 @@
 		736DB2EEE925351E0E63B7DA /* ScreenTourTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTourTests.swift; sourceTree = "<group>"; };
 		7D412B67BA842FB278D2A0AC /* CoreBluetoothGATTSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBluetoothGATTSession.swift; sourceTree = "<group>"; };
 		8543FBD8A885420EF604A941 /* SchemaV1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaV1.swift; sourceTree = "<group>"; };
+		85F63225772DF88918C8D5E0 /* FinderFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderFeedback.swift; sourceTree = "<group>"; };
 		88B0F787E76C6C1CF195DBEA /* GATTViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GATTViews.swift; sourceTree = "<group>"; };
 		979C3D26C881926DD78C7212 /* BLECore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BLECore; path = BLECore; sourceTree = SOURCE_ROOT; };
 		97B4073E31033264F3B91D83 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -84,6 +87,7 @@
 		A2F9ABCA57D0909D484C0B16 /* GATTModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GATTModel.swift; sourceTree = "<group>"; };
 		A5FD88F83DE3A495A54AF3B3 /* Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
 		AB7D22DBD7DA349EA91A5FCB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		ABB67478BB688A135EEB4CFD /* FinderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderView.swift; sourceTree = "<group>"; };
 		B4CA9AC994B35F122CBD4839 /* LocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationProvider.swift; sourceTree = "<group>"; };
 		BD3CCA238E92B3EB47B3C6C7 /* AddressSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressSection.swift; sourceTree = "<group>"; };
 		C625C6B7B67B61CB62E05703 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -132,6 +136,7 @@
 			children = (
 				58D8391FC843937DDFC20592 /* DTOs.swift */,
 				F68DBFF2947A3A66D7D61720 /* ExportFiles.swift */,
+				85F63225772DF88918C8D5E0 /* FinderFeedback.swift */,
 				A22CA4030B99C6AC2BF7359E /* LiveDeviceStore.swift */,
 				B4CA9AC994B35F122CBD4839 /* LocationProvider.swift */,
 				1EB7FC1D6A51465BC741879E /* SightingRecorder.swift */,
@@ -200,6 +205,14 @@
 			path = Profiles;
 			sourceTree = "<group>";
 		};
+		6B8A6831DB01E67B4DDF2444 /* Finder */ = {
+			isa = PBXGroup;
+			children = (
+				ABB67478BB688A135EEB4CFD /* FinderView.swift */,
+			);
+			path = Finder;
+			sourceTree = "<group>";
+		};
 		6E1A66E3FE84762EBF9A2E8C /* List */ = {
 			isa = PBXGroup;
 			children = (
@@ -222,6 +235,7 @@
 				FC904DA11D8679EE9DF0C909 /* Charts */,
 				5B52C1BFAFD153339E5C2BE7 /* Common */,
 				63C4A83A3F139316AA0E791B /* Detail */,
+				6B8A6831DB01E67B4DDF2444 /* Finder */,
 				B7ECE6BF6CBCB4F905B7AF77 /* GATT */,
 				6E1A66E3FE84762EBF9A2E8C /* List */,
 				D4407D2779AAF1475136EC86 /* Map */,
@@ -391,16 +405,16 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					41A314781F1153C14AB43C4D = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = Z87CXCTTK6;
 						ProvisioningStyle = Automatic;
 						TestTargetID = BB9B4B0FFE16DFB291EFDBDF;
 					};
 					568FE9D41AB080AA36539844 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = Z87CXCTTK6;
 						ProvisioningStyle = Automatic;
 					};
 					BB9B4B0FFE16DFB291EFDBDF = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = Z87CXCTTK6;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -474,6 +488,8 @@
 				A5BBA8DE7960E90C729ECA82 /* DeviceDetailView.swift in Sources */,
 				4267B78B55C71D158D0FC1EC /* ExportFiles.swift in Sources */,
 				08E4F528538A2B0A5C3FB0C1 /* FakeScanner.swift in Sources */,
+				432FA2BC0926C097D4BB97A1 /* FinderFeedback.swift in Sources */,
+				7D9E2B333FF942302944B341 /* FinderView.swift in Sources */,
 				B3A471D4F738345D99753A28 /* GATTModel.swift in Sources */,
 				46B06C4A1B49EBE3B90591C7 /* GATTViews.swift in Sources */,
 				8C2A801476C27E8C3B612536 /* HistorySection.swift in Sources */,
@@ -615,7 +631,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = Z87CXCTTK6;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -699,7 +715,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = Z87CXCTTK6;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;

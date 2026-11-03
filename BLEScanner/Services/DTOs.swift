@@ -18,6 +18,8 @@ struct PendingSighting: Sendable {
     var timestamp: Date
     var rssi: Int
     var advertisement: AdvertisementSnapshot
+    /// The peripheral ID this one took over from (same device, new address), if any.
+    var linkedFrom: UUID? = nil
 }
 
 /// What the live list needs to know about a device's saved profile.
@@ -42,8 +44,23 @@ struct ProfileSummary: Sendable, Hashable, Identifiable {
     var sightingCount: Int
     var companyID: UInt16?
     var peripheralIDs: [UUID]
+    /// Nickname, notes, a chosen category or a GATT read.
+    var hasOwnerEdits: Bool = false
 
     var displayName: String { DisplayName.make(nickname: nickname, name: name, companyID: companyID) }
+
+    /// Heard only for a few minutes and never touched: most likely someone walking past.
+    var isPasserBy: Bool {
+        !isStarred && !hasOwnerEdits && lastSeen.timeIntervalSince(firstSeen) < ProfileSummary.passerByDuration
+    }
+
+    static let passerByDuration: TimeInterval = 5 * 60
+}
+
+/// One iOS peripheral ID inside a profile. A device that changes its address has several.
+struct PeripheralIDInfo: Sendable, Hashable, Identifiable {
+    var id: UUID
+    var firstSeen: Date
 }
 
 enum DisplayName {
@@ -73,6 +90,8 @@ struct MergeSuggestionInfo: Sendable, Hashable, Identifiable {
 /// The fast-changing parts of the detail screen.
 struct ProfileDetail: Sendable, Hashable {
     var summary: ProfileSummary
+    /// Oldest first.
+    var peripheralIDInfos: [PeripheralIDInfo]
     var core: ProfileCore
     var categoryGuess: DeviceCategory
     var fingerprint: Fingerprint

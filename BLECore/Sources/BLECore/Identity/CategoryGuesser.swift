@@ -71,6 +71,17 @@ public enum CategoryGuesser {
         ("ring", .phoneOrWearable), ("garmin", .phoneOrWearable),
     ]
 
+    /// A sharper guess for Apple devices, from the Continuity message types in one broadcast.
+    public static func guess(_ snapshot: AdvertisementSnapshot, peripheralName: String? = nil,
+                             names: BluetoothNames = .bundled) -> DeviceCategory {
+        if let messages = AppleContinuity.messages(in: snapshot.manufacturerData) {
+            let types = Set(messages.map(\.type))
+            if types.contains(0x12) { return .tracker }   // Find My (AirTags and other Find My items)
+            if types.contains(0x07) { return .audio }     // AirPods / Beats
+        }
+        return guess(Fingerprint(snapshot: snapshot, peripheralName: peripheralName), names: names)
+    }
+
     public static func guess(_ fingerprint: Fingerprint, names: BluetoothNames = .bundled) -> DeviceCategory {
         for uuid in fingerprint.serviceUUIDs + fingerprint.serviceDataKeys {
             if let category = services[UUIDNames.normalize(uuid)] { return category }

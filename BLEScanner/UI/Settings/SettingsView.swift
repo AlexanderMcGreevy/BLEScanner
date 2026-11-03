@@ -16,6 +16,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Keep screen on while scanning", isOn: $app.keepScreenAwake)
+                    Toggle("Combine devices that change address", isOn: $app.followAddressChanges)
                     LabeledContent("Bluetooth", value: app.scannerState.message ?? "Ready")
                     LabeledContent("Location", value: app.location.authorizationLabel)
                     Button("Open iOS Settings for this app") {
@@ -24,7 +25,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Scanning")
                 } footer: {
-                    Text("iOS only lets apps scan freely while they are on screen, so the app scans while open. Times it wasn't open show as “not scanning” on timelines.")
+                    Text("iOS only lets apps scan freely while they are on screen, so the app scans while open. Times it wasn't open show as “not scanning” on timelines.\n\nPhones, AirPods and watches switch to a new random address about every 15 minutes. With “Combine devices that change address” on, a new address that appears just as a look-alike goes quiet joins that device instead of becoming a new one. Wrong guesses can be split off on the device's page.")
                 }
 
                 Section {
@@ -64,7 +65,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Clean up")
                 } footer: {
-                    Text("Phones, AirPods and trackers change their ID every few minutes on purpose, so they leave many short-lived profiles. The first button clears those (and neighbours' devices) in one go.")
+                    Text("In a crowd, phones walking past still leave many short-lived profiles (they're hidden on the Profiles tab and removed after a day). The first button clears those, and neighbours' devices, in one go.")
                 }
 
                 Section("Hardware addresses") {

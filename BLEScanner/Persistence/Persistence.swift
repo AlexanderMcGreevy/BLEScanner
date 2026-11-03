@@ -30,13 +30,16 @@ actor Persistence {
     // MARK: Recording
 
     /// Stores a batch of sightings in one transaction. Every device gets a
-    /// profile automatically the first time it is stored.
+    /// profile automatically the first time it is stored, unless the recorder
+    /// recognised it as a device that changed its address (`linkedFrom`): then
+    /// the new ID joins the old ID's profile.
     @discardableResult
     func record(_ batch: [PendingSighting], location: GeoFix?) throws -> [UUID: ProfileBadge] {
         var touched: [UUID: DeviceProfile] = [:]
         for item in batch {
             let fingerprint = Fingerprint(snapshot: item.advertisement, peripheralName: item.peripheralName)
-            let profile = try resolveProfile(peripheralID: item.peripheralID, fingerprint: fingerprint, seenAt: item.timestamp)
+            let profile = try resolveProfile(peripheralID: item.peripheralID, linkedFrom: item.linkedFrom,
+                                             fingerprint: fingerprint, seenAt: item.timestamp)
             let hash = item.advertisement.payloadHash
             try storePayloadIfNeeded(hash: hash, snapshot: item.advertisement, at: item.timestamp)
 
@@ -51,7 +54,12 @@ actor Persistence {
             let updated = profile.fingerprint.updated(with: fingerprint)
             if updated != profile.fingerprint {
                 profile.fingerprint = updated
-                profile.categoryGuessRaw = CategoryGuesser.guess(updated).rawValue
+            }
+            // Apple broadcasts say more per packet (AirPods, Find My items) than the fingerprint keeps.
+            let isApple = AppleContinuity.messages(in: item.advertisement.manufacturerData) != nil
+            let guess = isApple ? CategoryGuesser.guess(item.advertisement, peripheralName: updated.name) : CategoryGuesser.guess(updated)
+            if guess.rawValue != profile.categoryGuessRaw {
+                profile.categoryGuessRaw = guess.rawValue
             }
             touched[item.peripheralID] = profile
         }
@@ -60,7 +68,7 @@ actor Persistence {
     }
 
     /// The profile for a peripheral ID, creating one (and its ID record) if this is a new device.
-    private func resolveProfile(peripheralID: UUID, fingerprint: Fingerprint, seenAt: Date) throws -> DeviceProfile {
+    private func resolveProfile(peripheralID: UUID, linkedFrom: UUID?, fingerprint: Fingerprint, seenAt: Date) throws -> DeviceProfile {
         if let profileID = profileIDByPeripheral[peripheralID], let profile = try fetchProfile(profileID) {
             return profile
         }
@@ -71,8 +79,13 @@ actor Persistence {
             profileIDByPeripheral[peripheralID] = profile.id
             return profile
         }
-        let profile = DeviceProfile(fingerprint: fingerprint, seenAt: seenAt)
-        modelContext.insert(profile)
+        let profile: DeviceProfile
+        if let linkedFrom, let previousID = try profileID(forPeripheral: linkedFrom), let previous = try fetchProfile(previousID) {
+            profile = previous   // same device, new address
+        } else {
+            profile = DeviceProfile(fingerprint: fingerprint, seenAt: seenAt)
+            modelContext.insert(profile)
+        }
         if let record {
             record.profileID = profile.id   // an orphaned ID record: re-home it
         } else {
@@ -144,6 +157,7 @@ actor Persistence {
     }
 
     func profileID(forPeripheral peripheralID: UUID) throws -> UUID? {
+        if let cached = profileIDByPeripheral[peripheralID] { return cached }
         var descriptor = FetchDescriptor<PeripheralIDRecord>(predicate: #Predicate { $0.peripheralID == peripheralID })
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first?.profileID
@@ -162,12 +176,18 @@ actor Persistence {
             id: profile.id, nickname: profile.nickname, name: fingerprint.name,
             category: profile.categoryOverride ?? profile.categoryGuess, categoryIsGuess: profile.categoryOverride == nil,
             isStarred: profile.isStarred, firstSeen: profile.firstSeen, lastSeen: profile.lastSeen,
-            sightingCount: profile.sightingCount, companyID: fingerprint.companyID, peripheralIDs: peripheralIDs)
+            sightingCount: profile.sightingCount, companyID: fingerprint.companyID, peripheralIDs: peripheralIDs,
+            hasOwnerEdits: profile.nickname != nil || !profile.notes.isEmpty || profile.categoryOverrideRaw != nil
+                || profile.gattSnapshotData != nil)
     }
 
     func peripheralIDs(of profileID: UUID) throws -> [UUID] {
+        try peripheralIDInfos(of: profileID).map(\.id)
+    }
+
+    func peripheralIDInfos(of profileID: UUID) throws -> [PeripheralIDInfo] {
         try modelContext.fetch(FetchDescriptor<PeripheralIDRecord>(predicate: #Predicate { $0.profileID == profileID }))
-            .sorted { $0.firstSeen < $1.firstSeen }.map(\.peripheralID)
+            .sorted { $0.firstSeen < $1.firstSeen }.map { PeripheralIDInfo(id: $0.peripheralID, firstSeen: $0.firstSeen) }
     }
 
     func detail(_ profileID: UUID) throws -> ProfileDetail? {
@@ -186,7 +206,8 @@ actor Persistence {
                                                                         companyID: absorbed.fingerprint.companyID))
             }
         let suggestions = try mergeSuggestions().filter { $0.suggestion.keep == profileID || $0.suggestion.absorb == profileID }
-        return ProfileDetail(summary: summary(profile, peripheralIDs: try peripheralIDs(of: profileID)), core: profile.core,
+        let idInfos = try peripheralIDInfos(of: profileID)
+        return ProfileDetail(summary: summary(profile, peripheralIDs: idInfos.map(\.id)), peripheralIDInfos: idInfos, core: profile.core,
                              categoryGuess: profile.categoryGuess, fingerprint: profile.fingerprint, addresses: addresses,
                              savedLogs: logs, merges: merges, suggestions: suggestions)
     }

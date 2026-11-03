@@ -40,7 +40,7 @@ struct ConnectSection: View {
             Text("Connecting can trigger a pairing prompt and may briefly interrupt the device's own app.")
         }
         .navigationDestination(isPresented: $showExplorer) {
-            if let live { GATTExplorerView(profileID: profileID, peripheralID: live.id) }
+            if let live { GATTExplorerView(profileID: profileID, peripheralID: live.peripheralID) }
         }
     }
 }

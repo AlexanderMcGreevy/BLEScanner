@@ -58,7 +58,7 @@ final class DetailModel {
     /// The newest live device for this profile (it may have several iOS IDs).
     func liveDevice(in store: LiveDeviceStore) -> LiveDevice? {
         if let profileID, let device = store.devices(forProfile: profileID).first { return device }
-        if case .peripheral(let id) = route { return store.devices[id] }
+        if case .peripheral(let id) = route { return store.device(forPeripheral: id) }
         return nil
     }
 

@@ -85,9 +85,19 @@ struct MergeSection: View {
     let detail: ProfileDetail
     let onError: (String?) -> Void
     @Environment(AppModel.self) private var app
+    @State private var pendingSplit: PeripheralIDInfo?
+
+    private var ids: [PeripheralIDInfo] { detail.peripheralIDInfos }
+
+    /// Typical time between address changes, when there are enough to tell.
+    private var rotationInterval: TimeInterval? {
+        guard ids.count >= 3 else { return nil }
+        let gaps = zip(ids.dropFirst(), ids).map { $0.firstSeen.timeIntervalSince($1.firstSeen) }.sorted()
+        return gaps[gaps.count / 2]
+    }
 
     var body: some View {
-        if !detail.suggestions.isEmpty || !detail.merges.isEmpty || detail.summary.peripheralIDs.count > 1 {
+        if !detail.suggestions.isEmpty || !detail.merges.isEmpty || ids.count > 1 {
             Section {
                 ForEach(detail.suggestions) { MergeSuggestionRow(info: $0) }
                 ForEach(detail.merges) { merge in
@@ -103,16 +113,42 @@ struct MergeSection: View {
                         .buttonStyle(.bordered)
                     }
                 }
-                if detail.summary.peripheralIDs.count > 1 {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("iOS IDs in this profile").font(.subheadline)
-                        ForEach(detail.summary.peripheralIDs, id: \.self) { id in
-                            Text(id.uuidString).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                if ids.count > 1 {
+                    if let rotationInterval {
+                        Label("Changes its address about every \(Duration.seconds(rotationInterval).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2)))",
+                              systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline)
+                    }
+                    ForEach(Array(ids.enumerated()), id: \.element.id) { index, info in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(info.id.uuidString).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                                Text("First heard \(info.firstSeen.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if index > 0 {
+                                Button("Split off") { pendingSplit = info }
+                                    .buttonStyle(.bordered).controlSize(.small)
+                            }
                         }
                     }
                 }
             } header: {
-                Text("Duplicates and merges")
+                Text("Addresses and merges")
+            } footer: {
+                if ids.count > 1 {
+                    Text("Each line is one address iOS saw. New addresses that appeared just as the previous one went quiet were combined automatically. If one isn't this device, split it off.")
+                }
+            }
+            .confirmationDialog("Split off this address?", isPresented: .init(get: { pendingSplit != nil }, set: { if !$0 { pendingSplit = nil } }),
+                                titleVisibility: .visible, presenting: pendingSplit) { info in
+                let later = ids.filter { $0.firstSeen >= info.firstSeen }.map(\.id)
+                Button(later.count > 1 ? "Split off this and the \(later.count - 1) after it" : "Split it off") {
+                    Task { onError(await app.perform { try await $0.splitOff(later) }) }
+                }
+            } message: { _ in
+                Text("Its sightings move to a new profile. Your notes, nickname and saved data stay here.")
             }
         }
     }

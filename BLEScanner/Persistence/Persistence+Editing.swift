@@ -184,6 +184,45 @@ extension Persistence {
         invalidateCaches()
     }
 
+    /// "Not the same device": moves these peripheral IDs, with their sightings,
+    /// out of their profile into a new one. Used when an automatic address-change
+    /// link was wrong (by the owner, or by the recorder when the old ID speaks again).
+    /// Owner data (nickname, notes, addresses, logs) stays with the original profile.
+    /// Returns the new profile's ID, or nil when there was nothing to move.
+    @discardableResult
+    func splitOff(_ peripheralIDs: [UUID], at date: Date = Date()) throws -> UUID? {
+        let records = try modelContext.fetch(FetchDescriptor<PeripheralIDRecord>(
+            predicate: #Predicate { peripheralIDs.contains($0.peripheralID) }))
+        guard let sourceID = records.min(by: { $0.firstSeen < $1.firstSeen })?.profileID,
+              let source = try fetchProfile(sourceID) else { return nil }
+        let moving = records.filter { $0.profileID == sourceID }
+        // Never empty a profile: at least one ID has to stay behind.
+        let total = try modelContext.fetchCount(FetchDescriptor<PeripheralIDRecord>(predicate: #Predicate { $0.profileID == sourceID }))
+        guard !moving.isEmpty, moving.count < total else { return nil }
+
+        let movingIDs = moving.map(\.peripheralID)
+        let sightings = try modelContext.fetch(FetchDescriptor<Sighting>(
+            predicate: #Predicate { $0.profileID == sourceID && movingIDs.contains($0.peripheralID) }))
+        let firstSeen = sightings.map(\.timestamp).min() ?? moving.map(\.firstSeen).min() ?? date
+        let split = DeviceProfile(fingerprint: source.fingerprint, seenAt: firstSeen)
+        split.categoryGuessRaw = source.categoryGuessRaw
+        split.lastSeen = sightings.map(\.timestamp).max() ?? firstSeen
+        split.sightingCount = sightings.count
+        split.dismissedMergeIDs = [sourceID.uuidString]
+        modelContext.insert(split)
+        moving.forEach { $0.profileID = split.id }
+        sightings.forEach { $0.profileID = split.id }
+        source.sightingCount = max(0, source.sightingCount - sightings.count)
+        if !source.dismissedMergeIDs.contains(split.id.uuidString) { source.dismissedMergeIDs.append(split.id.uuidString) }
+
+        try modelContext.save()
+        if let first = try firstSightingTime(of: sourceID, ascending: true) { source.firstSeen = first }
+        if let last = try firstSightingTime(of: sourceID, ascending: false) { source.lastSeen = last }
+        try modelContext.save()
+        invalidateCaches()
+        return split.id
+    }
+
     private func firstSightingTime(of profileID: UUID, ascending: Bool) throws -> Date? {
         var descriptor = FetchDescriptor<Sighting>(predicate: #Predicate { $0.profileID == profileID },
                                                    sortBy: [SortDescriptor(\.timestamp, order: ascending ? .forward : .reverse)])

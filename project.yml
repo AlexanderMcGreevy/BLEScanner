@@ -13,8 +13,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # Pick your team in Xcode: target BLEScanner → Signing & Capabilities.
-    DEVELOPMENT_TEAM: ""
+    # Your Apple developer team (Xcode → target BLEScanner → Signing & Capabilities).
+    DEVELOPMENT_TEAM: Z87CXCTTK6
     CODE_SIGN_STYLE: Automatic
 
 packages:

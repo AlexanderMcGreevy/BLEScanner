@@ -7,6 +7,7 @@ struct DeviceDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: DetailModel
     @State private var errorMessage: String?
+    @State private var finding: FindTarget?
 
     init(route: DeviceRoute) {
         _model = State(initialValue: DetailModel(route: route))
@@ -18,6 +19,15 @@ struct DeviceDetailView: View {
             if let detail = model.detail, let profileID = model.profileID {
                 List {
                     DetailHeaderSection(detail: detail, live: live, onError: show)
+                    if let live {
+                        Section {
+                            Button { finding = FindTarget(id: live.id) } label: {
+                                Label("Find this device", systemImage: "location.north.line")
+                            }
+                        } footer: {
+                            Text("\(live.proximity.rawValue), \(DistanceEstimator.label(metres: live.estimatedMetres)) (a rough estimate from signal strength).")
+                        }
+                    }
                     BroadcastSection(advertisement: live?.advertisement ?? model.advertisements(live: nil).last,
                                      peripheralName: live?.peripheralName, rssi: live?.rssi, isLive: live != nil)
                     ByteChangesSection(trackers: model.trackers(live: live))
@@ -43,6 +53,7 @@ struct DeviceDetailView: View {
                 ProgressView("Loading…")
             }
         }
+        .sheet(item: $finding) { FinderView(trackID: $0.id) }
         .navigationTitle(model.detail?.summary.displayName ?? live?.displayName ?? "Device")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: app.dataVersion) { await model.run(app: app) }

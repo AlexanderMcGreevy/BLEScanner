@@ -74,6 +74,44 @@ final class ScreenTourTests: XCTestCase {
         snap("settings-2")
     }
 
+    /// Look-alike grouping, the help sheet, the finder, and a phone changing its address.
+    func testNearbyGroupingFinderAndAddressChange() throws {
+        XCTAssertTrue(app.staticTexts["HRM-Pro:123456"].waitForExistence(timeout: 10))
+        sleep(3)
+        snap("nearby-closest-first")
+
+        let group = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '3 × '")).firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 5), "Three nameless phones should be grouped")
+        group.tap()
+        sleep(1)
+        snap("nearby-group-open")
+
+        app.buttons["Why devices come and go"].tap()
+        sleep(1)
+        snap("nearby-help")
+        app.buttons["Done"].tap()
+
+        // The finder, opened from a long-press on the (drifting) heart-rate strap.
+        app.staticTexts["HRM-Pro:123456"].firstMatch.press(forDuration: 1.2)
+        app.buttons["Find this device"].tap()
+        XCTAssertTrue(app.navigationBars["Find"].waitForExistence(timeout: 5))
+        sleep(8)
+        snap("finder")
+        app.swipeUp()
+        snap("finder-2")
+        app.buttons["Done"].tap()
+
+        // The pretend iPhone switches address every 30 seconds; it should keep its row.
+        sleep(30)
+        snap("nearby-after-address-change")
+        let phone = app.buttons.matching(NSPredicate(format: "label CONTAINS '2 addresses'")).firstMatch
+        XCTAssertTrue(phone.waitForExistence(timeout: 10), "The phone should show two addresses on one row")
+        phone.tap()
+        sleep(3)
+        for _ in 0..<10 where !app.staticTexts["Addresses and merges"].isHittable { app.swipeUp() }
+        snap("detail-addresses")
+    }
+
     private func snap(_ name: String) {
         shotNumber += 1
         let screenshot = XCUIScreen.main.screenshot()

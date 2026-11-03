@@ -8,13 +8,14 @@ struct ProfilesView: View {
     @State private var suggestions: [MergeSuggestionInfo] = []
     @State private var search = ""
     @State private var starredOnly = false
+    @AppStorage("profiles.showPassersBy") private var showPassersBy = false
     @State private var pendingDelete: ProfileSummary?
     @State private var errorMessage: String?
 
     private var filtered: [ProfileSummary] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         return profiles.filter { profile in
-            (!starredOnly || profile.isStarred)
+            (!starredOnly || profile.isStarred) && (showPassersBy || !query.isEmpty || !profile.isPasserBy)
                 && (query.isEmpty || [profile.displayName, profile.name ?? "", profile.category.rawValue,
                                       Labels.company(profile.companyID) ?? "", profile.id.uuidString]
                     .contains { $0.lowercased().contains(query) })
@@ -30,15 +31,25 @@ struct ProfilesView: View {
                     } header: {
                         Text("Possibly the same device")
                     } footer: {
-                        Text("iOS sometimes gives a device a new ID. Merging is never automatic, and every merge can be undone from the device's page.")
+                        Text("Devices that change their address are combined automatically while scanning; these are other look-alikes worth a check. Every merge can be undone from the device's page.")
                     }
                 }
-                Section(filtered.count == 1 ? "1 profile" : "\(filtered.count) profiles") {
+                Section {
                     ForEach(filtered) { profile in
                         NavigationLink(value: DeviceRoute.profile(profile.id)) { ProfileRow(profile: profile) }
                             .swipeActions {
                                 Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = profile }
                             }
+                    }
+                } header: {
+                    Text(filtered.count == 1 ? "1 profile" : "\(filtered.count) profiles")
+                } footer: {
+                    let hidden = profiles.filter(\.isPasserBy).count
+                    if !showPassersBy, hidden > 0, search.isEmpty {
+                        Button("Show \(hidden) passers-by") { showPassersBy = true }
+                            .font(.footnote)
+                    } else if hidden > 0 {
+                        Text("Passers-by: devices heard for under 5 minutes that you haven't starred or edited. They are removed after a day.")
                     }
                 }
             }
@@ -51,9 +62,14 @@ struct ProfilesView: View {
             .searchable(text: $search, prompt: "Search profiles")
             .navigationTitle("Profiles")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Toggle(isOn: $starredOnly) { Label("Starred only", systemImage: starredOnly ? "star.fill" : "star") }
                         .toggleStyle(.button)
+                    Menu {
+                        Toggle("Show passers-by", isOn: $showPassersBy)
+                    } label: {
+                        Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
+                    }
                 }
             }
             .navigationDestination(for: DeviceRoute.self) { DeviceDetailView(route: $0) }
@@ -99,7 +115,7 @@ struct ProfileRow: View {
                 Text("Seen \(profile.sightingCount)× · last \(profile.lastSeen.formatted(.relative(presentation: .named)))")
                     .font(.caption).foregroundStyle(.secondary)
                 if profile.peripheralIDs.count > 1 {
-                    Text("\(profile.peripheralIDs.count) iOS IDs (merged)").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(profile.peripheralIDs.count) addresses combined").font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }

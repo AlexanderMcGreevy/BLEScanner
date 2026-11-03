@@ -15,6 +15,25 @@ final class FakeScanner: BLEScanning {
         var services: [GATTServiceInfo] = []
         /// Characteristic ID → value for reads (nil = read fails with an authentication error).
         var values: [String: Data?] = [:]
+        /// Changes its address (so iOS shows a new peripheral ID) every this many ticks, like a phone.
+        var rotateEvery: Int? = nil
+        /// Signal drifts up and down by this many dB over about 40 s, as if the device were moving.
+        var drift: Int = 0
+
+        /// The peripheral ID iOS would show at this tick.
+        func peripheralID(at tick: Int) -> UUID {
+            guard let rotateEvery else { return id }
+            let epoch = tick / rotateEvery
+            guard epoch > 0 else { return id }
+            var bytes = id.uuid
+            bytes.14 = UInt8(epoch >> 8 & 0xFF)
+            bytes.15 = UInt8(epoch & 0xFF)
+            return UUID(uuid: bytes)
+        }
+
+        func rssi(at tick: Int) -> Int {
+            baseRSSI + Int((Double(drift) * sin(Double(tick) / 25)).rounded()) + Int.random(in: -4...4)
+        }
     }
 
     private struct State {
@@ -57,9 +76,8 @@ final class FakeScanner: BLEScanning {
                 let (devices, continuation) = self.state.withLock { ($0.devices, $0.discoveryContinuation) }
                 for device in devices {
                     continuation?.yield(Discovery(
-                        peripheralID: device.id, peripheralName: device.peripheralName,
-                        rssi: device.baseRSSI + Int.random(in: -4...4),
-                        advertisement: device.advertisement(tick), timestamp: Date()))
+                        peripheralID: device.peripheralID(at: tick), peripheralName: device.peripheralName,
+                        rssi: device.rssi(at: tick), advertisement: device.advertisement(tick), timestamp: Date()))
                 }
                 tick += 1
                 try? await Task.sleep(for: interval)
@@ -80,7 +98,11 @@ final class FakeScanner: BLEScanning {
 
     func connect(to peripheralID: UUID) async throws -> any GATTSession {
         try await Task.sleep(for: .milliseconds(600))
-        guard let device = state.withLock({ $0.devices.first { $0.id == peripheralID } }) else { throw BLEError.notInRange }
+        // Rotated IDs differ from the base ID only in the last two bytes.
+        let matches: (FakeDevice) -> Bool = { device in
+            withUnsafeBytes(of: device.id.uuid) { Array($0.prefix(14)) } == withUnsafeBytes(of: peripheralID.uuid) { Array($0.prefix(14)) }
+        }
+        guard let device = state.withLock({ $0.devices.first(where: matches) }) else { throw BLEError.notInRange }
         return FakeGATTSession(device: device)
     }
 }
@@ -213,12 +235,27 @@ extension FakeScanner {
                            GATTCharacteristicInfo(id: "s0.c1", uuid: "2A38", properties: [.read]),
                        ]),
                    ],
-                   values: ["s0.c1": Data([0x01])]),
-        // An iPhone: no name, Apple manufacturer data that changes constantly.
+                   values: ["s0.c1": Data([0x01])], drift: 14),
+        // An iPhone: no name, Apple manufacturer data that changes constantly,
+        // and a new address (new iOS peripheral ID) every 30 seconds.
         FakeDevice(id: UUID(uuidString: "5A1F0000-0000-4000-8000-000000000005")!, peripheralName: nil, baseRSSI: -77,
                    advertisement: { tick in
                        AdvertisementSnapshot(manufacturerData: Data([0x4C, 0x00, 0x10, 0x05, 0x1B, 0x18,
                                                                      UInt8((tick * 37) & 0xFF), UInt8((tick * 11) & 0xFF), 0x44]),
+                                             isConnectable: false)
+                   },
+                   rotateEvery: 120),
+        // Two more phones further away, so look-alikes can be grouped.
+        FakeDevice(id: UUID(uuidString: "7A1F0000-0000-4000-8000-000000000007")!, peripheralName: nil, baseRSSI: -86,
+                   advertisement: { tick in
+                       AdvertisementSnapshot(manufacturerData: Data([0x4C, 0x00, 0x10, 0x06, 0x31, 0x1C,
+                                                                     UInt8((tick * 13) & 0xFF), 0x02, 0x7A, 0x10]),
+                                             isConnectable: true)
+                   }),
+        FakeDevice(id: UUID(uuidString: "8A1F0000-0000-4000-8000-000000000008")!, peripheralName: nil, baseRSSI: -91,
+                   advertisement: { tick in
+                       AdvertisementSnapshot(manufacturerData: Data([0x4C, 0x00, 0x10, 0x05, 0x01, 0x18,
+                                                                     UInt8((tick * 5) & 0xFF), 0x3C, 0x00]),
                                              isConnectable: false)
                    }),
         // An Eddystone beacon.
