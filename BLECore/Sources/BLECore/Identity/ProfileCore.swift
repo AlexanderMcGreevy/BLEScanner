@@ -11,10 +11,15 @@ public struct ProfileCore: Sendable, Hashable, Codable {
     public var gattSnapshot: GATTSnapshot?
     public var dismissedMergeIDs: [UUID]
     public var dismissedAddresses: [String]
+    /// "My device": the only kind of profile experiment mode can write to.
+    public var isPinned: Bool
+    /// Commands the device's own app is known to send (entered by hand or from a capture).
+    public var knownCommands: [KnownCommand]
 
     public init(nickname: String? = nil, notes: String = "", categoryOverride: DeviceCategory? = nil,
                 isStarred: Bool = false, gattSnapshot: GATTSnapshot? = nil,
-                dismissedMergeIDs: [UUID] = [], dismissedAddresses: [String] = []) {
+                dismissedMergeIDs: [UUID] = [], dismissedAddresses: [String] = [],
+                isPinned: Bool = false, knownCommands: [KnownCommand] = []) {
         self.nickname = nickname
         self.notes = notes
         self.categoryOverride = categoryOverride
@@ -22,6 +27,27 @@ public struct ProfileCore: Sendable, Hashable, Codable {
         self.gattSnapshot = gattSnapshot
         self.dismissedMergeIDs = dismissedMergeIDs
         self.dismissedAddresses = dismissedAddresses
+        self.isPinned = isPinned
+        self.knownCommands = knownCommands
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case nickname, notes, categoryOverride, isStarred, gattSnapshot, dismissedMergeIDs, dismissedAddresses
+        case isPinned, knownCommands
+    }
+
+    /// Reads exports and merge records made before experiment mode existed (no pin, no known commands).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        categoryOverride = try c.decodeIfPresent(DeviceCategory.self, forKey: .categoryOverride)
+        isStarred = try c.decodeIfPresent(Bool.self, forKey: .isStarred) ?? false
+        gattSnapshot = try c.decodeIfPresent(GATTSnapshot.self, forKey: .gattSnapshot)
+        dismissedMergeIDs = try c.decodeIfPresent([UUID].self, forKey: .dismissedMergeIDs) ?? []
+        dismissedAddresses = try c.decodeIfPresent([String].self, forKey: .dismissedAddresses) ?? []
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        knownCommands = try c.decodeIfPresent([KnownCommand].self, forKey: .knownCommands) ?? []
     }
 
     /// The survivor's fields after absorbing another profile. Nothing from
@@ -41,6 +67,11 @@ public struct ProfileCore: Sendable, Hashable, Codable {
         result.gattSnapshot = survivor.gattSnapshot ?? absorbed.gattSnapshot
         result.dismissedMergeIDs = Array(Set(survivor.dismissedMergeIDs + absorbed.dismissedMergeIDs)).sorted { $0.uuidString < $1.uuidString }
         result.dismissedAddresses = Array(Set(survivor.dismissedAddresses + absorbed.dismissedAddresses)).sorted()
+        // Pinned only if both were: merging a pinned profile with an unpinned one
+        // defaults to unpinned, and the owner has to choose to keep the pin.
+        result.isPinned = survivor.isPinned && absorbed.isPinned
+        result.knownCommands = survivor.knownCommands
+            + absorbed.knownCommands.filter { command in !survivor.knownCommands.contains { $0.id == command.id } }
         return result
     }
 
@@ -57,12 +88,14 @@ public struct ProfileCore: Sendable, Hashable, Codable {
         if gattSnapshot == after.gattSnapshot { result.gattSnapshot = before.gattSnapshot }
         if dismissedMergeIDs == after.dismissedMergeIDs { result.dismissedMergeIDs = before.dismissedMergeIDs }
         if dismissedAddresses == after.dismissedAddresses { result.dismissedAddresses = before.dismissedAddresses }
+        if isPinned == after.isPinned { result.isPinned = before.isPinned }
+        if knownCommands == after.knownCommands { result.knownCommands = before.knownCommands }
         return result
     }
 
     /// True when the owner entered something here, or the app read the device.
     public var hasOwnerData: Bool {
         !(nickname?.isEmpty ?? true) || !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || categoryOverride != nil || gattSnapshot != nil
+            || categoryOverride != nil || gattSnapshot != nil || isPinned || !knownCommands.isEmpty
     }
 }

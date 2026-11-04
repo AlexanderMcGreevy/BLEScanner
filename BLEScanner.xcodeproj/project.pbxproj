@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		08E4F528538A2B0A5C3FB0C1 /* FakeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 065C5E4A8972683267113EBD /* FakeScanner.swift */; };
 		12CABBA6A1116D2D353C513C /* DetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E38F306985FAA1D8ADAB27B /* DetailModel.swift */; };
+		17710D32F847E4B460804E9E /* SnapshotViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7FA5AB5DEADD795DB92A0FB /* SnapshotViews.swift */; };
 		1BC7556D6688FC80028BD20A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AB7D22DBD7DA349EA91A5FCB /* Assets.xcassets */; };
 		1BD5ABF0B1C930F7213E3A2B /* CoreBluetoothGATTSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D412B67BA842FB278D2A0AC /* CoreBluetoothGATTSession.swift */; };
 		1FE2D2CA69B03546DB718B4F /* BroadcastSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3275C1F89AE2EB2335511C0E /* BroadcastSection.swift */; };
@@ -21,16 +22,23 @@
 		485D7DCF6895309A60212393 /* Persistence+Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD54A5A7A3D8A05599A0E39 /* Persistence+Backup.swift */; };
 		54984373B4BCF25EE124E536 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C625C6B7B67B61CB62E05703 /* SettingsView.swift */; };
 		5E9A21BBBF99CB73B1262D9D /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CD03F27941F1BC2C1617002 /* ProfilesView.swift */; };
+		5EBF2BCB067673CF327F37D2 /* SchemaV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672464320C299576DA48A599 /* SchemaV2.swift */; };
 		61DE4B71839142AB5A4F4346 /* BLEScanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2BE21462D24AB141161DC34 /* BLEScanning.swift */; };
 		63828E7707E543B92F2DE54A /* SignalSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2515B56050AEC067CB0FCF11 /* SignalSection.swift */; };
+		69D459F07D228FFAEB0548E0 /* ExperimentGateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59CCED9FFCB20548ACA3966 /* ExperimentGateViews.swift */; };
 		7B7F5F69569DD0E529FAE149 /* SchemaV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8543FBD8A885420EF604A941 /* SchemaV1.swift */; };
 		7D9E2B333FF942302944B341 /* FinderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB67478BB688A135EEB4CFD /* FinderView.swift */; };
+		8405EB4E5C87F5D745D2CAF0 /* ExperimentWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33DDE9A40431A6052F9330E /* ExperimentWriter.swift */; };
 		88722345D96AEEE56119D560 /* BLEScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B72279823F1FD0982025F6 /* BLEScannerApp.swift */; };
 		8C2A801476C27E8C3B612536 /* HistorySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500EAC69E587AA3566D6FECE /* HistorySection.swift */; };
 		95DA82BF8F1B8A744A69DB78 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B4073E31033264F3B91D83 /* AppModel.swift */; };
+		995A97F1A477E96159C86126 /* Persistence+Experiments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C72C52ADB1202B52C33CB9B /* Persistence+Experiments.swift */; };
+		9CBCA8E65FB1AD725DEF8783 /* DeviceExperimentSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9074B805CC68FDB7C924E6EC /* DeviceExperimentSections.swift */; };
 		9EFB814EB2F1024220800423 /* ScreenTourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 736DB2EEE925351E0E63B7DA /* ScreenTourTests.swift */; };
 		A1085458EF8C51B097058E16 /* CoreBluetoothScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C3F1371DA36F986554011C3 /* CoreBluetoothScanner.swift */; };
+		A52D7B830F9601F2D53FC3EF /* JournalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B425C3E784ABA1B3BBE388C2 /* JournalView.swift */; };
 		A5BBA8DE7960E90C729ECA82 /* DeviceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC5696AD2524F5AEAEF1F58 /* DeviceDetailView.swift */; };
+		A72F0888714186748FD1D3EF /* ExperimentModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79E01AC0B5D647B4A355E2B /* ExperimentModeTests.swift */; };
 		A7C8282B280D9E0B9BBE186E /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0C820CC6DD78B5768AB217 /* PersistenceTests.swift */; };
 		B3A471D4F738345D99753A28 /* GATTModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F9ABCA57D0909D484C0B16 /* GATTModel.swift */; };
 		B796814F9C9BF490E59B0A81 /* BLECore in Frameworks */ = {isa = PBXBuildFile; productRef = 3B923C21931399B0FAABB0D1 /* BLECore */; };
@@ -42,6 +50,8 @@
 		D8503D1EFB57D579F7DF1F8D /* BLECore in Frameworks */ = {isa = PBXBuildFile; productRef = A2CC032559635BF8804A53F6 /* BLECore */; };
 		DA250B877EE5CC844E0300D7 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14AF56BD00F311F36DD97EC9 /* NearbyView.swift */; };
 		F5260D6EBE971941756291D2 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DA6002FBF1BABB972D8199E /* Components.swift */; };
+		F767B9C9EBE5813AEFF53C1F /* WritePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32A18ECE25429689963B7C2 /* WritePanelView.swift */; };
+		FD627571D85FB8232E3FBE41 /* StepperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9C093C4D2299564F4E02A0 /* StepperView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,7 +73,9 @@
 
 /* Begin PBXFileReference section */
 		065C5E4A8972683267113EBD /* FakeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeScanner.swift; sourceTree = "<group>"; };
+		0F9C093C4D2299564F4E02A0 /* StepperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepperView.swift; sourceTree = "<group>"; };
 		14AF56BD00F311F36DD97EC9 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
+		1C72C52ADB1202B52C33CB9B /* Persistence+Experiments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Persistence+Experiments.swift"; sourceTree = "<group>"; };
 		1DA6002FBF1BABB972D8199E /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		1EB7FC1D6A51465BC741879E /* SightingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SightingRecorder.swift; sourceTree = "<group>"; };
 		2515B56050AEC067CB0FCF11 /* SignalSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalSection.swift; sourceTree = "<group>"; };
@@ -75,11 +87,13 @@
 		3E38F306985FAA1D8ADAB27B /* DetailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailModel.swift; sourceTree = "<group>"; };
 		500EAC69E587AA3566D6FECE /* HistorySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistorySection.swift; sourceTree = "<group>"; };
 		58D8391FC843937DDFC20592 /* DTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DTOs.swift; sourceTree = "<group>"; };
+		672464320C299576DA48A599 /* SchemaV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaV2.swift; sourceTree = "<group>"; };
 		736DB2EEE925351E0E63B7DA /* ScreenTourTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTourTests.swift; sourceTree = "<group>"; };
 		7D412B67BA842FB278D2A0AC /* CoreBluetoothGATTSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBluetoothGATTSession.swift; sourceTree = "<group>"; };
 		8543FBD8A885420EF604A941 /* SchemaV1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaV1.swift; sourceTree = "<group>"; };
 		85F63225772DF88918C8D5E0 /* FinderFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderFeedback.swift; sourceTree = "<group>"; };
 		88B0F787E76C6C1CF195DBEA /* GATTViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GATTViews.swift; sourceTree = "<group>"; };
+		9074B805CC68FDB7C924E6EC /* DeviceExperimentSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceExperimentSections.swift; sourceTree = "<group>"; };
 		979C3D26C881926DD78C7212 /* BLECore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BLECore; path = BLECore; sourceTree = SOURCE_ROOT; };
 		97B4073E31033264F3B91D83 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		A22CA4030B99C6AC2BF7359E /* LiveDeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDeviceStore.swift; sourceTree = "<group>"; };
@@ -88,11 +102,17 @@
 		A5FD88F83DE3A495A54AF3B3 /* Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
 		AB7D22DBD7DA349EA91A5FCB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		ABB67478BB688A135EEB4CFD /* FinderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderView.swift; sourceTree = "<group>"; };
+		B425C3E784ABA1B3BBE388C2 /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
 		B4CA9AC994B35F122CBD4839 /* LocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationProvider.swift; sourceTree = "<group>"; };
+		B7FA5AB5DEADD795DB92A0FB /* SnapshotViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotViews.swift; sourceTree = "<group>"; };
 		BD3CCA238E92B3EB47B3C6C7 /* AddressSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressSection.swift; sourceTree = "<group>"; };
+		C32A18ECE25429689963B7C2 /* WritePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritePanelView.swift; sourceTree = "<group>"; };
+		C33DDE9A40431A6052F9330E /* ExperimentWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentWriter.swift; sourceTree = "<group>"; };
 		C625C6B7B67B61CB62E05703 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		C79E01AC0B5D647B4A355E2B /* ExperimentModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentModeTests.swift; sourceTree = "<group>"; };
 		CFEAC2286989B59756275E19 /* BLEScannerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BLEScannerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D01BBEFDAC712470A884C0E5 /* BLEScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BLEScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D59CCED9FFCB20548ACA3966 /* ExperimentGateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentGateViews.swift; sourceTree = "<group>"; };
 		D9B72279823F1FD0982025F6 /* BLEScannerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEScannerApp.swift; sourceTree = "<group>"; };
 		DBC5696AD2524F5AEAEF1F58 /* DeviceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceDetailView.swift; sourceTree = "<group>"; };
 		DF0C820CC6DD78B5768AB217 /* PersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
@@ -147,6 +167,7 @@
 		2EAE9C9DD174E7346F65F2A8 /* BLEScannerTests */ = {
 			isa = PBXGroup;
 			children = (
+				C79E01AC0B5D647B4A355E2B /* ExperimentModeTests.swift */,
 				DF0C820CC6DD78B5768AB217 /* PersistenceTests.swift */,
 			);
 			path = BLEScannerTests;
@@ -235,6 +256,7 @@
 				FC904DA11D8679EE9DF0C909 /* Charts */,
 				5B52C1BFAFD153339E5C2BE7 /* Common */,
 				63C4A83A3F139316AA0E791B /* Detail */,
+				DFE804579485DF2420466F3E /* Experiment */,
 				6B8A6831DB01E67B4DDF2444 /* Finder */,
 				B7ECE6BF6CBCB4F905B7AF77 /* GATT */,
 				6E1A66E3FE84762EBF9A2E8C /* List */,
@@ -304,13 +326,28 @@
 			path = Map;
 			sourceTree = "<group>";
 		};
+		DFE804579485DF2420466F3E /* Experiment */ = {
+			isa = PBXGroup;
+			children = (
+				9074B805CC68FDB7C924E6EC /* DeviceExperimentSections.swift */,
+				D59CCED9FFCB20548ACA3966 /* ExperimentGateViews.swift */,
+				B425C3E784ABA1B3BBE388C2 /* JournalView.swift */,
+				B7FA5AB5DEADD795DB92A0FB /* SnapshotViews.swift */,
+				0F9C093C4D2299564F4E02A0 /* StepperView.swift */,
+				C32A18ECE25429689963B7C2 /* WritePanelView.swift */,
+			);
+			path = Experiment;
+			sourceTree = "<group>";
+		};
 		E07E0C64C0A99BAD468B5A18 /* Persistence */ = {
 			isa = PBXGroup;
 			children = (
 				A5FD88F83DE3A495A54AF3B3 /* Persistence.swift */,
 				2DD54A5A7A3D8A05599A0E39 /* Persistence+Backup.swift */,
 				F0C54D1065762B6A2B7DA630 /* Persistence+Editing.swift */,
+				1C72C52ADB1202B52C33CB9B /* Persistence+Experiments.swift */,
 				8543FBD8A885420EF604A941 /* SchemaV1.swift */,
+				672464320C299576DA48A599 /* SchemaV2.swift */,
 			);
 			path = Persistence;
 			sourceTree = "<group>";
@@ -321,6 +358,7 @@
 				A2BE21462D24AB141161DC34 /* BLEScanning.swift */,
 				7D412B67BA842FB278D2A0AC /* CoreBluetoothGATTSession.swift */,
 				2C3F1371DA36F986554011C3 /* CoreBluetoothScanner.swift */,
+				C33DDE9A40431A6052F9330E /* ExperimentWriter.swift */,
 				065C5E4A8972683267113EBD /* FakeScanner.swift */,
 			);
 			path = Bluetooth;
@@ -459,6 +497,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A72F0888714186748FD1D3EF /* ExperimentModeTests.swift in Sources */,
 				A7C8282B280D9E0B9BBE186E /* PersistenceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -486,6 +525,9 @@
 				2DFECD68AE232C8A1696032C /* DTOs.swift in Sources */,
 				12CABBA6A1116D2D353C513C /* DetailModel.swift in Sources */,
 				A5BBA8DE7960E90C729ECA82 /* DeviceDetailView.swift in Sources */,
+				9CBCA8E65FB1AD725DEF8783 /* DeviceExperimentSections.swift in Sources */,
+				69D459F07D228FFAEB0548E0 /* ExperimentGateViews.swift in Sources */,
+				8405EB4E5C87F5D745D2CAF0 /* ExperimentWriter.swift in Sources */,
 				4267B78B55C71D158D0FC1EC /* ExportFiles.swift in Sources */,
 				08E4F528538A2B0A5C3FB0C1 /* FakeScanner.swift in Sources */,
 				432FA2BC0926C097D4BB97A1 /* FinderFeedback.swift in Sources */,
@@ -493,18 +535,24 @@
 				B3A471D4F738345D99753A28 /* GATTModel.swift in Sources */,
 				46B06C4A1B49EBE3B90591C7 /* GATTViews.swift in Sources */,
 				8C2A801476C27E8C3B612536 /* HistorySection.swift in Sources */,
+				A52D7B830F9601F2D53FC3EF /* JournalView.swift in Sources */,
 				B91D43F26265FEB0D2406B02 /* LiveDeviceStore.swift in Sources */,
 				BBA84E9B25FECF27DE27C43D /* LocationProvider.swift in Sources */,
 				DA250B877EE5CC844E0300D7 /* NearbyView.swift in Sources */,
 				485D7DCF6895309A60212393 /* Persistence+Backup.swift in Sources */,
 				C9E048B11D2EF9D2DD177FBF /* Persistence+Editing.swift in Sources */,
+				995A97F1A477E96159C86126 /* Persistence+Experiments.swift in Sources */,
 				258643ECB3EFBCBF8F862984 /* Persistence.swift in Sources */,
 				43DBA7CAA2DE75CDD7F21015 /* PresenceSection.swift in Sources */,
 				5E9A21BBBF99CB73B1262D9D /* ProfilesView.swift in Sources */,
 				7B7F5F69569DD0E529FAE149 /* SchemaV1.swift in Sources */,
+				5EBF2BCB067673CF327F37D2 /* SchemaV2.swift in Sources */,
 				54984373B4BCF25EE124E536 /* SettingsView.swift in Sources */,
 				D7CCABD7CC158BF4C431B66B /* SightingRecorder.swift in Sources */,
 				63828E7707E543B92F2DE54A /* SignalSection.swift in Sources */,
+				17710D32F847E4B460804E9E /* SnapshotViews.swift in Sources */,
+				FD627571D85FB8232E3FBE41 /* StepperView.swift in Sources */,
+				F767B9C9EBE5813AEFF53C1F /* WritePanelView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -152,7 +152,7 @@ import Testing
         let decoded = try BackupDocument.decode(data)
         #expect(decoded == document)
         let text = String(decoding: data, as: UTF8.self)
-        #expect(text.contains("\"schemaVersion\" : 1"))
+        #expect(text.contains("\"schemaVersion\" : 2"))
         #expect(text.contains("2027-01-15T08:00:00.125Z"))
     }
 
@@ -176,27 +176,52 @@ import Testing
 }
 
 @Suite struct ReadOnlyRuleTests {
-    /// Stage 4 "done when": no source file contains a call that writes a value
-    /// to a device. The app only listens and reads (anti-goal 3).
-    /// (The forbidden text is assembled at runtime so this file passes its own check.)
-    @Test func noSourceWritesToDevices() throws {
-        let forbidden = "write" + "Value("
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let appSources = repoRoot.appendingPathComponent("BLEScanner")
-        #expect(FileManager.default.fileExists(atPath: appSources.path), "App sources not found at \(appSources.path)")
+    /// The forbidden text is assembled at runtime so this file passes its own check.
+    static let forbidden = "write" + "Value("
+    /// The one file allowed to send bytes to a device (experiment mode).
+    static let allowedFile = "ExperimentWriter.swift"
 
+    static var repoRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// Swift files under `folders` that contain a device write, except the allowed one.
+    static func offenders(in folders: [URL]) throws -> (checked: Int, offenders: [String]) {
         var checked = 0
         var offenders: [String] = []
-        for folder in [appSources, repoRoot.appendingPathComponent("BLECore/Sources")] {
+        for folder in folders {
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
             while let url = files?.nextObject() as? URL {
                 guard url.pathExtension == "swift" else { continue }
                 checked += 1
-                if try String(contentsOf: url, encoding: .utf8).contains(forbidden) { offenders.append(url.lastPathComponent) }
+                if url.lastPathComponent != allowedFile, try String(contentsOf: url, encoding: .utf8).contains(forbidden) {
+                    offenders.append(url.lastPathComponent)
+                }
             }
         }
-        #expect(checked > 10)
-        #expect(offenders.isEmpty, "Found a device write in: \(offenders)")
+        return (checked, offenders)
+    }
+
+    /// Writing to a device happens in exactly one file, ExperimentWriter, behind
+    /// experiment mode's gate (anti-goal 6 of the experiment-mode spec).
+    @Test func onlyExperimentWriterWritesToDevices() throws {
+        let appSources = Self.repoRoot.appendingPathComponent("BLEScanner")
+        #expect(FileManager.default.fileExists(atPath: appSources.path), "App sources not found at \(appSources.path)")
+        let result = try Self.offenders(in: [appSources, Self.repoRoot.appendingPathComponent("BLECore/Sources")])
+        #expect(result.checked > 10)
+        #expect(result.offenders.isEmpty, "Found a device write outside \(Self.allowedFile): \(result.offenders)")
+    }
+
+    /// E1 "done when": a stray write in any other file makes the check fail.
+    @Test func strayWriteIsCaught() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try "peripheral.\(Self.forbidden)data, for: c, type: .withResponse)".write(
+            to: folder.appendingPathComponent("Sneaky.swift"), atomically: true, encoding: .utf8)
+        try "peripheral.\(Self.forbidden)data, for: c, type: .withResponse)".write(
+            to: folder.appendingPathComponent(Self.allowedFile), atomically: true, encoding: .utf8)
+        #expect(try Self.offenders(in: [folder]).offenders == ["Sneaky.swift"])
     }
 }

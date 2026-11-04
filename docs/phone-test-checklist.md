@@ -68,3 +68,27 @@ Before you start: Xcode → BLEScanner target → Signing & Capabilities → pic
 - Whether the list stays smooth with many devices.
 - Whether any device still splits into many profiles, and what kind it is (the device page shows its broadcast).
 - Whether the finder's distance estimates run consistently high or low (tune `DistanceEstimator` in BLECore).
+
+## Experiment mode (the washer)
+
+Do these in order: the first ones only read. If the washer never appears in the scan with Bluetooth working, it probably uses Bluetooth Classic, which iPhone apps can't see (see the spec's Constraints).
+
+### First: find it and learn without writing (Stage E3)
+- [ ] Find the washer in Nearby (look for a name, or a device that appears when it's switched on). Note the company name on its page.
+- [ ] Device page → **Connect and explore** → **Connect**. Screenshot the list of services and characteristics.
+- [ ] **Subscribe to all notifications**, then **Button-press test…** → before snapshot → press one washer button → **Done, I pressed it**. Screenshot what's listed (or "nothing changed"). Repeat for 2–3 buttons and the door.
+- [ ] Note any characteristic the washer calls something (shown as "The device calls it …").
+
+### Then: one careful write (Stages E1–E2)
+- [ ] Device page → **Mark as "My device"** (check the name and signal in the confirmation).
+- [ ] Settings → **Experiment mode** → read the checklist → **All done, turn on**.
+- [ ] Back on the connection screen, a writable characteristic now has **Write…**. Pick one that is *not* red (firmware) and not labelled suspicious. Send **00** or **01** with "write with response". Screenshot the result: the device's answer or the error with its meaning, and anything listed under "changed".
+- [ ] Tag what the washer did (nothing / screen / sound / motion) and add a note.
+- [ ] Leave the app and come back: Experiment mode is off again.
+
+### Later: the stepper and the journal (Stages E4–E5)
+- [ ] On a characteristic that reacted, **Step through values…** → count up from 00, a few values, one tap each.
+- [ ] Settings → **Experiment journal**: every write is there. **Export everything (JSON)** and send it over; it includes the journal and snapshots.
+
+### If the washer has an official app (Stage T)
+- [ ] Search the App Store for the maker's name. If there's an app, see the spec's Stage T for capturing its conversation. Commands you find (for example in Wireshark on the Mac) can be added by hand under **Known commands** on the washer's page; writes of exactly those bytes are then labelled "seen exactly".

@@ -4,7 +4,8 @@ import Foundation
 /// and `Import backup` reads it back. Bump `currentSchemaVersion` whenever
 /// the shape changes, and keep reading older versions.
 public struct BackupDocument: Sendable, Hashable, Codable {
-    public static let currentSchemaVersion = 1
+    /// 1: the base app. 2: experiment mode (pin, known commands, journal, snapshots).
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
     public var app: String
@@ -57,11 +58,17 @@ public struct BackupProfile: Sendable, Hashable, Codable, Identifiable {
     public var savedLogs: [BackupSavedLog]
     public var mergeRecords: [BackupMergeRecord]
     public var sightings: [BackupSighting]
+    /// Schema 2 and later; nil when reading a schema 1 backup.
+    public var experiments: [ExperimentRecord]?
+    public var snapshots: [ValueSnapshot]?
 
     public init(id: UUID, core: ProfileCore, categoryGuess: DeviceCategory, fingerprint: Fingerprint,
                 firstSeen: Date, lastSeen: Date, sightingCount: Int, peripheralIDs: [UUID],
                 addresses: [BackupAddress] = [], savedLogs: [BackupSavedLog] = [],
-                mergeRecords: [BackupMergeRecord] = [], sightings: [BackupSighting] = []) {
+                mergeRecords: [BackupMergeRecord] = [], sightings: [BackupSighting] = [],
+                experiments: [ExperimentRecord]? = nil, snapshots: [ValueSnapshot]? = nil) {
+        self.experiments = experiments
+        self.snapshots = snapshots
         self.id = id
         self.core = core
         self.categoryGuess = categoryGuess
@@ -147,6 +154,9 @@ public struct BackupMergeRecord: Sendable, Hashable, Codable, Identifiable {
     public var movedPeripheralIDs: [UUID]
     public var movedAddressIDs: [UUID]
     public var movedLogIDs: [UUID]
+    /// Journal entries and snapshots that moved (nil in records made before experiment mode).
+    public var movedExperimentIDs: [UUID]?
+    public var movedSnapshotIDs: [UUID]?
 
     public init(id: UUID, mergedAt: Date, absorbed: AbsorbedProfile, survivorBefore: ProfileCore,
                 survivorAfter: ProfileCore, survivorFingerprintBefore: Fingerprint, movedPeripheralIDs: [UUID],

@@ -42,6 +42,8 @@ public struct GATTCharacteristicInfo: Sendable, Hashable, Codable, Identifiable 
     public var lastValueAt: Date?
     /// The last read error, shown plainly (e.g. "Authentication is insufficient").
     public var lastError: String?
+    /// The device's own name for this characteristic (its "user description", descriptor 2901), if it has one.
+    public var userDescription: String?
 
     public init(id: String, uuid: String, properties: [GATTProperty], descriptors: [GATTDescriptorInfo] = [],
                 lastValue: Data? = nil, lastValueAt: Date? = nil, lastError: String? = nil) {
@@ -55,6 +57,7 @@ public struct GATTCharacteristicInfo: Sendable, Hashable, Codable, Identifiable 
     }
 
     public var canRead: Bool { properties.contains(.read) }
+    public var canWrite: Bool { properties.contains(.write) || properties.contains(.writeWithoutResponse) }
     public var canSubscribe: Bool { properties.contains(.notify) || properties.contains(.indicate) }
 }
 

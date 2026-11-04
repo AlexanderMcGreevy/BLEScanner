@@ -33,6 +33,8 @@ struct DeviceDetailView: View {
                     ByteChangesSection(trackers: model.trackers(live: live))
                     SignalSection(live: live?.rssiHistory ?? [], stored: model.history?.rssiPoints ?? [])
                     ConnectSection(profileID: profileID, live: live, snapshot: detail.core.gattSnapshot)
+                    ExperimentsSection(profileID: profileID, isPinned: detail.core.isPinned)
+                    if detail.core.isPinned { KnownCommandsSection(detail: detail, onError: show) }
                     AddressSection(profileID: profileID, accepted: detail.addresses,
                                    candidates: model.addressCandidates(live: live), onError: show)
                     HistorySection(summary: detail.summary, history: model.history)
@@ -97,6 +99,7 @@ struct DetailHeaderSection: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(detail.core.isStarred ? "Unstar" : "Star")
             }
+            PinRow(detail: detail, live: live, onError: onError)
             TextField("Nickname", text: $nickname)
                 .submitLabel(.done)
                 .onSubmit { Task { onError(await app.perform { [nickname] in try await $0.setNickname(nickname, for: id) }) } }
@@ -108,7 +111,7 @@ struct DetailHeaderSection: View {
                 ForEach(DeviceCategory.allCases) { Text($0.rawValue).tag(Optional($0)) }
             }
         } footer: {
-            Text("Starred devices are kept forever and logged more often. The category is a guess unless you pick one.")
+            Text("Starred devices are kept forever and logged more often. “My device” is the pin experiment mode needs before it can send anything. The category is a guess unless you pick one.")
         }
         .onAppear { nickname = detail.core.nickname ?? "" }
         .onChange(of: detail.core.nickname) { _, new in nickname = new ?? "" }

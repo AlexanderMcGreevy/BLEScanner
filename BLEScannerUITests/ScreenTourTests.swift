@@ -105,11 +105,108 @@ final class ScreenTourTests: XCTestCase {
         sleep(30)
         snap("nearby-after-address-change")
         let phone = app.buttons.matching(NSPredicate(format: "label CONTAINS '2 addresses'")).firstMatch
+        for _ in 0..<4 where !phone.exists { app.swipeUp(); sleep(1) }
         XCTAssertTrue(phone.waitForExistence(timeout: 10), "The phone should show two addresses on one row")
         phone.tap()
         sleep(3)
         for _ in 0..<10 where !app.staticTexts["Addresses and merges"].isHittable { app.swipeUp() }
         snap("detail-addresses")
+    }
+
+    /// Experiment mode end to end on the pretend washer: checklist, pin, write with confirmation,
+    /// button-press test and the journal.
+    func testExperimentMode() throws {
+        app.tabBars.buttons["Settings"].tap()
+        let toggle = app.switches["Experiment mode"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(app.buttons["All done, turn on"].waitForExistence(timeout: 5), "Turning it on shows the checklist")
+        snap("experiment-checklist")
+        app.buttons["All done, turn on"].tap()
+        sleep(1)
+        snap("experiment-settings")
+
+        app.tabBars.buttons["Nearby"].tap()
+        XCTAssertTrue(app.staticTexts["WSH-2041"].waitForExistence(timeout: 10))
+        app.staticTexts["WSH-2041"].firstMatch.tap()
+        let pin = app.buttons["Mark as “My device”…"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 10))
+        pin.tap()
+        XCTAssertTrue(app.buttons["Yes, it's mine: pin it"].waitForExistence(timeout: 5))
+        snap("pin-confirmation")
+        app.buttons["Yes, it's mine: pin it"].tap()
+        sleep(2)
+        snap("detail-pinned")
+
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<8 where !app.buttons["Connect and explore…"].isHittable { list.swipeUp() }
+        sleep(1)
+        app.buttons["Connect and explore…"].tap()
+        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
+        app.buttons["Connect"].tap()
+        XCTAssertTrue(app.buttons["Take snapshot"].waitForExistence(timeout: 15))
+        sleep(1)
+        snap("explorer-experiments")
+        for _ in 0..<3 { list.swipeUp() }
+        snap("explorer-writable")
+
+        // A write: compose, confirm with the tick-box, send, see the result.
+        app.buttons["Write…"].firstMatch.tap()
+        let field = app.textFields["Bytes in hex, e.g. 01 00"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("01")
+        sleep(1)
+        snap("write-panel")
+        for _ in 0..<6 where !app.buttons["Review and send…"].isHittable { app.swipeUp() }
+        sleep(2)   // let scrolling stop, or the next tap only stops it
+
+        snap("write-panel-2")
+        app.buttons["Review and send…"].tap()
+        let tick = app.buttons["I understand nobody has shown this is safe"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Send"].isEnabled, "Send waits for the tick-box on a never-seen write")
+        app.swipeUp()
+        sleep(1)
+        tick.tap()
+        snap("write-confirmation-ticked")
+        XCTAssertTrue(app.buttons["Send"].isEnabled)
+        snap("write-confirmation")
+        app.buttons["Send"].tap()
+        sleep(8)   // snapshot, write, two seconds of watching, snapshot
+        for _ in 0..<6 where !app.staticTexts["Device confirmed the write"].exists { app.swipeUp(); sleep(1) }
+        XCTAssertTrue(app.staticTexts["Device confirmed the write"].waitForExistence(timeout: 10))
+        snap("write-result")
+        app.swipeUp()
+        snap("write-result-2")
+        app.navigationBars["Write"].buttons["Done"].tap()
+
+        // Learning without writing.
+        for _ in 0..<5 where !app.buttons["Button-press test…"].isHittable { list.swipeDown() }
+        sleep(1)
+        app.buttons["Button-press test…"].tap()
+        app.buttons["Take the “before” snapshot"].tap()
+        XCTAssertTrue(app.buttons["Done, I pressed it"].waitForExistence(timeout: 15))
+        snap("button-test-press")
+        sleep(16)   // the pretend washer's door byte flips every 15 seconds
+        app.buttons["Done, I pressed it"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'changed'")).firstMatch.waitForExistence(timeout: 15))
+        sleep(1)
+        snap("button-test-compare")
+        app.buttons["Close"].tap()
+
+        app.navigationBars.buttons.firstMatch.tap()   // back to the device page
+        sleep(2)
+        for _ in 0..<8 where !app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Experiment journal'")).firstMatch.isHittable {
+            list.swipeUp()
+        }
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Experiment journal'")).firstMatch.tap()
+        sleep(2)
+        snap("journal")
+        app.cells.firstMatch.tap()
+        sleep(1)
+        snap("journal-entry")
     }
 
     private func snap(_ name: String) {

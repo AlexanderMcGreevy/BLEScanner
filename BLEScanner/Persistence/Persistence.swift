@@ -80,8 +80,11 @@ actor Persistence {
             return profile
         }
         let profile: DeviceProfile
-        if let linkedFrom, let previousID = try profileID(forPeripheral: linkedFrom), let previous = try fetchProfile(previousID) {
-            profile = previous   // same device, new address
+        if let linkedFrom, let previousID = try profileID(forPeripheral: linkedFrom), let previous = try fetchProfile(previousID),
+           !previous.isPinned {
+            // Same device, new address. Never automatically for a "My device"
+            // profile, though: that would make a guessed ID writable.
+            profile = previous
         } else {
             profile = DeviceProfile(fingerprint: fingerprint, seenAt: seenAt)
             modelContext.insert(profile)
@@ -115,7 +118,7 @@ actor Persistence {
     }
 
     static func badge(_ profile: DeviceProfile) -> ProfileBadge {
-        ProfileBadge(profileID: profile.id, nickname: profile.nickname, isStarred: profile.isStarred,
+        ProfileBadge(profileID: profile.id, nickname: profile.nickname, isStarred: profile.isStarred, isPinned: profile.isPinned,
                      category: profile.categoryOverride ?? profile.categoryGuess,
                      categoryIsGuess: profile.categoryOverride == nil, firstSeen: profile.firstSeen)
     }
@@ -178,7 +181,8 @@ actor Persistence {
             isStarred: profile.isStarred, firstSeen: profile.firstSeen, lastSeen: profile.lastSeen,
             sightingCount: profile.sightingCount, companyID: fingerprint.companyID, peripheralIDs: peripheralIDs,
             hasOwnerEdits: profile.nickname != nil || !profile.notes.isEmpty || profile.categoryOverrideRaw != nil
-                || profile.gattSnapshotData != nil)
+                || profile.gattSnapshotData != nil || profile.isPinned,
+            isPinned: profile.isPinned)
     }
 
     func peripheralIDs(of profileID: UUID) throws -> [UUID] {
@@ -256,6 +260,7 @@ actor Persistence {
         let stableByProfile = Dictionary(grouping: addresses.filter { !(AddressType(rawValue: $0.typeRaw)?.rotates ?? false) },
                                          by: \.profileID).mapValues { $0.map(\.address) }
         var labels: [UUID: String] = [:]
+        let pinned = Set(profiles.filter(\.isPinned).map(\.id))
         let candidates = profiles.map { profile -> MergeCandidate in
             let fingerprint = profile.fingerprint
             labels[profile.id] = DisplayName.make(nickname: profile.nickname, name: fingerprint.name, companyID: fingerprint.companyID)
@@ -264,7 +269,8 @@ actor Persistence {
                                   dismissed: Set(profile.dismissedMergeIDs.compactMap(UUID.init(uuidString:))))
         }
         return MergeSuggester.suggestions(for: candidates).map {
-            MergeSuggestionInfo(suggestion: $0, keepLabel: labels[$0.keep] ?? "?", absorbLabel: labels[$0.absorb] ?? "?")
+            MergeSuggestionInfo(suggestion: $0, keepLabel: labels[$0.keep] ?? "?", absorbLabel: labels[$0.absorb] ?? "?",
+                                involvesPinned: pinned.contains($0.keep) || pinned.contains($0.absorb))
         }
     }
 
@@ -325,12 +331,17 @@ extension DeviceProfile {
         set { gattSnapshotData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
+    var knownCommands: [KnownCommand] {
+        get { knownCommandsData.flatMap { try? JSONDecoder().decode([KnownCommand].self, from: $0) } ?? [] }
+        set { knownCommandsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+
     /// The owner-entered fields, as the value type merges and backups use.
     var core: ProfileCore {
         get {
             ProfileCore(nickname: nickname, notes: notes, categoryOverride: categoryOverride, isStarred: isStarred,
                         gattSnapshot: gattSnapshot, dismissedMergeIDs: dismissedMergeIDs.compactMap(UUID.init(uuidString:)),
-                        dismissedAddresses: dismissedAddresses)
+                        dismissedAddresses: dismissedAddresses, isPinned: isPinned, knownCommands: knownCommands)
         }
         set {
             nickname = newValue.nickname
@@ -340,6 +351,8 @@ extension DeviceProfile {
             gattSnapshot = newValue.gattSnapshot
             dismissedMergeIDs = newValue.dismissedMergeIDs.map(\.uuidString)
             dismissedAddresses = newValue.dismissedAddresses
+            isPinned = newValue.isPinned
+            knownCommands = newValue.knownCommands
         }
     }
 }

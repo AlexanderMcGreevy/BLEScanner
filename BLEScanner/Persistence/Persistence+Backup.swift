@@ -34,7 +34,9 @@ extension Persistence {
                 sightings: sightings.map {
                     BackupSighting(peripheralID: $0.peripheralID, timestamp: $0.timestamp, rssi: $0.rssi, latitude: $0.latitude,
                                    longitude: $0.longitude, horizontalAccuracy: $0.horizontalAccuracy, payloadHash: $0.payloadHash)
-                }))
+                },
+                experiments: try experiments(profileID: id).map(\.record).reversed(),
+                snapshots: try snapshots(profileID: id).map(\.snapshot).reversed()))
         }
 
         let hashes = Array(usedHashes)
@@ -99,6 +101,18 @@ extension Persistence {
             for merge in backup.mergeRecords {
                 modelContext.insert(MergeRecord(id: merge.id, survivorID: profileID, mergedAt: merge.mergedAt,
                                                 recordData: try encoder.encode(merge)))
+            }
+            // Schema 2: the experiment journal and snapshots (absent in schema 1 backups).
+            for record in backup.experiments ?? [] {
+                modelContext.insert(ExperimentEntry(id: record.id, profileID: profileID, timestamp: record.timestamp,
+                                                    serviceUUID: record.target.serviceUUID,
+                                                    characteristicUUID: record.target.characteristicUUID,
+                                                    note: record.note, recordData: try encoder.encode(record)))
+            }
+            for snapshot in backup.snapshots ?? [] {
+                modelContext.insert(ValueSnapshotRecord(id: snapshot.id, profileID: profileID, takenAt: snapshot.takenAt,
+                                                        labelRaw: snapshot.label.rawValue, experimentID: snapshot.experimentID,
+                                                        snapshotData: try encoder.encode(snapshot)))
             }
             result.profilesAdded += 1
             result.sightingsAdded += backup.sightings.count

@@ -88,8 +88,10 @@ extension Persistence {
 
     /// Folds `absorbID` into `keepID`. Records everything needed to undo it.
     /// Only ever called because the owner tapped Merge.
+    /// - Parameter keepPinned: the owner's answer when one side is "My device".
+    ///   Without an answer the result is pinned only if both were.
     @discardableResult
-    func merge(keep keepID: UUID, absorb absorbID: UUID, at date: Date = Date()) throws -> UUID {
+    func merge(keep keepID: UUID, absorb absorbID: UUID, at date: Date = Date(), keepPinned: Bool? = nil) throws -> UUID {
         guard keepID != absorbID, let survivor = try fetchProfile(keepID), let absorbed = try fetchProfile(absorbID) else {
             throw PersistenceError.profileNotFound
         }
@@ -97,7 +99,8 @@ extension Persistence {
         let absorbedLabel = DisplayName.make(nickname: absorbed.nickname, name: absorbedFingerprint.name,
                                              companyID: absorbedFingerprint.companyID)
         let before = survivor.core
-        let after = ProfileCore.merged(survivor: before, absorbed: absorbed.core, absorbedLabel: absorbedLabel)
+        var after = ProfileCore.merged(survivor: before, absorbed: absorbed.core, absorbedLabel: absorbedLabel)
+        if let keepPinned, before.isPinned || absorbed.isPinned { after.isPinned = keepPinned }
         let survivorFingerprintBefore = survivor.fingerprint
 
         // Move the absorbed profile's children over, remembering exactly which.
@@ -106,6 +109,12 @@ extension Persistence {
         let logs = try modelContext.fetch(FetchDescriptor<SavedLog>(predicate: #Predicate { $0.profileID == absorbID }))
         let sightings = try modelContext.fetch(FetchDescriptor<Sighting>(predicate: #Predicate { $0.profileID == absorbID }))
         let earlierMerges = try modelContext.fetch(FetchDescriptor<MergeRecord>(predicate: #Predicate { $0.survivorID == absorbID }))
+        let experiments = try modelContext.fetch(FetchDescriptor<ExperimentEntry>(predicate: #Predicate { $0.profileID == absorbID }))
+        let snapshots = try modelContext.fetch(FetchDescriptor<ValueSnapshotRecord>(predicate: #Predicate { $0.profileID == absorbID }))
+        let traces = try modelContext.fetch(FetchDescriptor<ReferenceTrace>(predicate: #Predicate { $0.profileID == absorbID }))
+        experiments.forEach { $0.profileID = keepID }
+        snapshots.forEach { $0.profileID = keepID }
+        traces.forEach { $0.profileID = keepID }   // a trace goes with the surviving profile
         idRecords.forEach { $0.profileID = keepID }
         addresses.forEach { $0.profileID = keepID }
         logs.forEach { $0.profileID = keepID }
@@ -119,8 +128,11 @@ extension Persistence {
                                       lastSeen: absorbed.lastSeen, sightingCount: absorbed.sightingCount),
             survivorBefore: before, survivorAfter: after, survivorFingerprintBefore: survivorFingerprintBefore,
             movedPeripheralIDs: idRecords.map(\.peripheralID), movedAddressIDs: addresses.map(\.id), movedLogIDs: logs.map(\.id))
+        var fullRecord = record
+        fullRecord.movedExperimentIDs = experiments.map(\.id)
+        fullRecord.movedSnapshotIDs = snapshots.map(\.id)
         modelContext.insert(MergeRecord(id: record.id, survivorID: keepID, mergedAt: date,
-                                        recordData: try JSONEncoder().encode(record)))
+                                        recordData: try JSONEncoder().encode(fullRecord)))
 
         survivor.core = after
         survivor.fingerprint = survivorFingerprintBefore.updated(with: absorbedFingerprint)
@@ -162,6 +174,14 @@ extension Persistence {
             .forEach { $0.profileID = absorbedID }
         try modelContext.fetch(FetchDescriptor<SavedLog>(
             predicate: #Predicate { $0.profileID == survivorID && movedLogIDs.contains($0.id) }))
+            .forEach { $0.profileID = absorbedID }
+        let movedExperimentIDs = record.movedExperimentIDs ?? []
+        let movedSnapshotIDs = record.movedSnapshotIDs ?? []
+        try modelContext.fetch(FetchDescriptor<ExperimentEntry>(
+            predicate: #Predicate { $0.profileID == survivorID && movedExperimentIDs.contains($0.id) }))
+            .forEach { $0.profileID = absorbedID }
+        try modelContext.fetch(FetchDescriptor<ValueSnapshotRecord>(
+            predicate: #Predicate { $0.profileID == survivorID && movedSnapshotIDs.contains($0.id) }))
             .forEach { $0.profileID = absorbedID }
         // Every sighting remembers its peripheral ID, which is what makes this split possible.
         let movedSightings = try modelContext.fetch(FetchDescriptor<Sighting>(
@@ -246,12 +266,17 @@ extension Persistence {
         try modelContext.delete(model: AddressRecord.self, where: #Predicate { $0.profileID == profileID })
         try modelContext.delete(model: SavedLog.self, where: #Predicate { $0.profileID == profileID })
         try modelContext.delete(model: MergeRecord.self, where: #Predicate { $0.survivorID == profileID })
+        try modelContext.delete(model: ExperimentEntry.self, where: #Predicate { $0.profileID == profileID })
+        try modelContext.delete(model: ValueSnapshotRecord.self, where: #Predicate { $0.profileID == profileID })
+        let traceIDs = try modelContext.fetch(FetchDescriptor<ReferenceTrace>(predicate: #Predicate { $0.profileID == profileID })).map(\.id)
+        try modelContext.delete(model: TraceStep.self, where: #Predicate { traceIDs.contains($0.traceID) })
+        try modelContext.delete(model: ReferenceTrace.self, where: #Predicate { $0.profileID == profileID })
         try modelContext.delete(model: DeviceProfile.self, where: #Predicate { $0.id == profileID })
     }
 
     /// Deletes every profile, sighting and session.
     func deleteEverything() throws {
-        for model in SchemaV1.models { try modelContext.delete(model: model) }
+        for model in SchemaV2.models { try modelContext.delete(model: model) }
         try modelContext.save()
         invalidateCaches()
     }
@@ -263,6 +288,8 @@ extension Persistence {
         return try modelContext.fetchCount(FetchDescriptor<AddressRecord>(predicate: #Predicate { $0.profileID == id })) > 0
             || modelContext.fetchCount(FetchDescriptor<SavedLog>(predicate: #Predicate { $0.profileID == id })) > 0
             || modelContext.fetchCount(FetchDescriptor<MergeRecord>(predicate: #Predicate { $0.survivorID == id })) > 0
+            || modelContext.fetchCount(FetchDescriptor<ExperimentEntry>(predicate: #Predicate { $0.profileID == id })) > 0
+            || modelContext.fetchCount(FetchDescriptor<ValueSnapshotRecord>(predicate: #Predicate { $0.profileID == id })) > 0
     }
 
     /// The bulk clean-up for rotating-address junk: deletes every unstarred

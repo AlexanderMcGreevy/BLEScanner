@@ -27,6 +27,7 @@ struct ProfileBadge: Sendable, Hashable {
     var profileID: UUID
     var nickname: String?
     var isStarred: Bool
+    var isPinned: Bool = false
     var category: DeviceCategory
     var categoryIsGuess: Bool
     var firstSeen: Date
@@ -44,8 +45,9 @@ struct ProfileSummary: Sendable, Hashable, Identifiable {
     var sightingCount: Int
     var companyID: UInt16?
     var peripheralIDs: [UUID]
-    /// Nickname, notes, a chosen category or a GATT read.
+    /// Nickname, notes, a chosen category, a GATT read or a pin.
     var hasOwnerEdits: Bool = false
+    var isPinned: Bool = false
 
     var displayName: String { DisplayName.make(nickname: nickname, name: name, companyID: companyID) }
 
@@ -84,6 +86,8 @@ struct MergeSuggestionInfo: Sendable, Hashable, Identifiable {
     var suggestion: MergeSuggestion
     var keepLabel: String
     var absorbLabel: String
+    /// Either profile is "My device": merging asks whether the result stays pinned.
+    var involvesPinned: Bool = false
     var id: String { suggestion.id }
 }
 
@@ -141,4 +145,13 @@ struct ImportResult: Sendable, Hashable {
     var profilesAdded: Int
     var profilesSkipped: Int
     var sightingsAdded: Int
+}
+
+/// A write prepared from the journal or a known command, waiting for the
+/// owner to open the device's explorer. Opening it never sends anything.
+struct WriteDraft: Sendable, Hashable {
+    var profileID: UUID
+    var target: CharacteristicRef
+    var bytes: Data
+    var writeType: WriteType
 }

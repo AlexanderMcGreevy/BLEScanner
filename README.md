@@ -29,8 +29,8 @@ xcodebuild test -project BLEScanner.xcodeproj -scheme BLEScanner -destination 'p
 xcodebuild test -project BLEScanner.xcodeproj -scheme ScreenTour -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
-- **BLECore** (55 tests, runs on the Mac in under a second): advertisement parsing, names and company decoding, Apple Continuity message types, value interpretation, the changing-byte tracker, fingerprints and merge suggestions, **following address changes** (clean hand-over, side-by-side look-alikes, ambiguous crowds, undoing a wrong link), distance estimates, the finder's beeps and direction sweep, category guess, throttle and retention rules, merge/undo of owner data, presence timeline, address finder, JSON/CSV export, and the **read-only check**, which fails if any source file contains a call that writes to a device.
-- **BLEScannerTests** (13 tests, Simulator): the database and recorder against an in-memory store. Covers auto-profiles surviving a relaunch, location stamping, merge suggestions, **merge then undo losing nothing**, a phone changing address keeping one row and one profile, splitting a wrong link off again, retention never deleting owner data, scan sessions, deletes, the **export → import round trip**, throttling a burst through the recorder, and the whole pipeline driven by the fake scanner.
+- **BLECore** (82 tests, runs on the Mac in under a second): advertisement parsing, names and company decoding, Apple Continuity message types, value interpretation, the changing-byte tracker, fingerprints and merge suggestions, **following address changes** (clean hand-over, side-by-side look-alikes, ambiguous crowds, undoing a wrong link), distance estimates, the finder's beeps and direction sweep, category guess, throttle and retention rules, merge/undo of owner data, presence timeline, address finder, JSON/CSV export, and the **read-only check**, which fails if any source file contains a call that writes to a device.
+- **BLEScannerTests** (30 tests, Simulator): the database and recorder against an in-memory store. Covers auto-profiles surviving a relaunch, location stamping, merge suggestions, **merge then undo losing nothing**, a phone changing address keeping one row and one profile, splitting a wrong link off again, retention never deleting owner data, scan sessions, deletes, the **export → import round trip**, throttling a burst through the recorder, the whole pipeline driven by the fake scanner, and experiment mode against the pretend washer: each gate check refusing on its own, single-use tokens, journal entries, device errors, snapshots, pinned merges, the schema-2 backup round trip, reading a schema-1 backup, and **migrating a V1 database to V2 untouched**.
 - **ScreenTour** (UI tests): taps through every screen with the pretend devices (including look-alike grouping, the finder, and a pretend iPhone that changes its address every 30 seconds) and attaches a screenshot of each to the test result.
 
 In Xcode, ⌘U runs BLEScannerTests. BLECore's tests run from its package (open `BLECore/Package.swift`, or use `swift test`).
@@ -52,6 +52,12 @@ All eight Part 1 stages, plus Part 2's address storage and Route A address finde
 | Address changes | `BLECore/Identity/RotationLinker.swift`, used by `SightingRecorder`. A new peripheral ID that appears just as a look-alike goes quiet joins that device's row and profile. Split wrong ones off on the device page (`Persistence.splitOff`). |
 | Closest first | `BLECore/Locator/Proximity.swift` (`DistanceEstimator`), the Nearby list's default sort. Nameless look-alikes are grouped. |
 | Finder | `UI/Finder/FinderView.swift`, `Services/FinderFeedback.swift`, `SignalMeter` and `DirectionSweep` in BLECore: beeps and vibration that speed up as the signal gets stronger, and a compass sweep that points to the strongest direction. |
+| E1 Experiment mode and pin | Settings → Experiment mode (off at every launch and whenever the app leaves the screen; shows the safety checklist each time). “My device” pin on the device page. `Persistence/SchemaV2.swift` (schema V2 + lightweight migration from V1). |
+| E2 Write panel | `Bluetooth/ExperimentWriter.swift` (the only file that writes), `BLECore/Experiment/` (hex input, firmware blocklist, write-risk labels, gate, tokens), `UI/Experiment/WritePanelView.swift`. |
+| E3 Snapshots | `GATTModel.takeSnapshot`, `UI/Experiment/SnapshotViews.swift`: snapshot, compare, button-press test, automatic snapshots around each write. No pin or experiment mode needed. |
+| E4 Journal | `ExperimentEntry` model, `UI/Experiment/JournalView.swift`. In the JSON export (schema 2) and Import backup. |
+| E5 Stepper | `StepperSession`/`StepperMode` in BLECore, `UI/Experiment/StepperView.swift`. Follow-the-trace logic (`TraceFollower`) is built and tested; its screen waits for Stage T. |
+| T Official-app trace | Known commands (entered by hand) on a pinned device's page: built. The capture importer, parser and conversation viewer wait for your capture (see the spec); `ReferenceTrace`/`TraceStep` are already in schema V2. |
 | P2.1 Address storage | `AddressRecord` model, shown on the detail screen, in the JSON export. |
 | P2.2 Address finder | `BLECore/Address/AddressFinder.swift` + IEEE OUI list; accept/dismiss on the detail screen. |
 | P2.3 Route C spike | **Needs you**: see [docs/route-c-spike.md](docs/route-c-spike.md). |
@@ -67,7 +73,7 @@ CoreBluetoothScanner ──Discovery stream──▶ SightingRecorder (actor) �
 
 - **BLECore** is a Swift package that uses only Foundation. All the logic that is easy to get wrong lives there, so it runs with `swift test` on the Mac.
 - CoreBluetoothScanner turns CoreBluetooth's untyped `advertisementData` into a Sendable `AdvertisementSnapshot` on its own queue. CoreBluetooth objects never leave `Bluetooth/`.
-- **Read-only rule:** the `BLEScanning` / `GATTSession` protocols have no write method, and a test fails if the text `writeValue(` appears in any source. Subscribing to notifications is the one documented exception.
+- **Writing is confined to one file.** The `BLEScanning` / `GATTSession` protocols still have no write method. Experiment mode's `ExperimentWriter` is the only code that sends bytes, and a test fails if the text `writeValue(` appears in any other file. The writer checks the gate itself at the moment of writing (experiment mode, the pin, the firmware blocklist, a single-use confirmation token for that exact request, and the “I understand” tick for risky labels) using facts it fetches itself.
 - Swift 6 language mode with complete concurrency checking.
 
 ## Decisions I made that the design left open (change freely)
@@ -83,6 +89,20 @@ CoreBluetoothScanner ──Discovery stream──▶ SightingRecorder (actor) �
 - **Address types from Route A:** a vendor-prefix match is stored as "public", a random-static-looking one as "random static", anything else as "unknown". Only private (rotating) types are excluded from matching.
 - **Import backup** skips profiles whose ID already exists, so importing twice is harmless.
 - Categories from company IDs are matched on the bundled company *name* (e.g. "Bose", "Signify") rather than a hand-typed number table, which I found was easy to get wrong.
+
+## Experiment mode: decisions I made (change freely)
+
+The spec is [docs/ble-experiment-mode-spec.md](docs/ble-experiment-mode-spec.md). Where it left things to the builder:
+
+- **Where things live:** the experiment mode switch, the firmware switch and the all-devices journal are in Settings. The pin, known commands, the device's journal and its snapshots are on the device page. Snapshots, the button-press test, subscribe-to-all and the **Write…** buttons are on the connection screen.
+- **Timing:** after a write the app waits 2 s for a reaction, then reads back and takes the “after” snapshot.
+- **Hex field limit:** whatever iOS reports as the maximum write length for the chosen write type.
+- **Risky words:** the spec's list plus upgrade, reboot, flash, format and wipe. Words of three letters or fewer (ota, dfu, key) must be whole words, so “keyboard” and “rotation” don't count.
+- **Bulk-transfer rule:** 50 or more writes of 100+ bytes in a row on one characteristic, within one connection.
+- **The device's own descriptions** (descriptor 2901, e.g. “Factory reset”) are read during discovery and feed the risky-word check.
+- **The “I understand” tick is a tick-box button**, not a switch. Switches on sheets over the live Nearby screen lost their taps in testing.
+- **Address changes never join a pinned profile automatically**, because that would make a guessed ID writable. Merging into a pinned profile always asks, defaults to unpinned, and lists every ID before keeping the pin.
+- **The pretend washer** (`WSH-2041` in the Simulator) has a status value that notifies, a command it reacts to, a “Factory reset” setting (labelled suspicious) and a Nordic DFU channel (blocked), so every part of experiment mode can be tried without the real washer.
 
 ## Data sources
 

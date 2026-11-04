@@ -185,25 +185,3 @@ enum SchemaV1: VersionedSchema {
         }
     }
 }
-
-typealias DeviceProfile = SchemaV1.DeviceProfile
-typealias PeripheralIDRecord = SchemaV1.PeripheralIDRecord
-typealias Sighting = SchemaV1.Sighting
-typealias Payload = SchemaV1.Payload
-typealias ScanSession = SchemaV1.ScanSession
-typealias MergeRecord = SchemaV1.MergeRecord
-typealias AddressRecord = SchemaV1.AddressRecord
-typealias SavedLog = SchemaV1.SavedLog
-
-enum BLEMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
-}
-
-extension ModelContainer {
-    static func bleScanner(inMemory: Bool = false) throws -> ModelContainer {
-        let configuration = ModelConfiguration("BLEScanner", isStoredInMemoryOnly: inMemory)
-        return try ModelContainer(for: Schema(versionedSchema: SchemaV1.self), migrationPlan: BLEMigrationPlan.self,
-                                  configurations: configuration)
-    }
-}

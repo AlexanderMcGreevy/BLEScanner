@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var confirmCleanup = false
     @State private var confirmDeleteAll = false
+    @State private var journalCount = 0
     @State private var message: String?
 
     var body: some View {
@@ -27,6 +28,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("iOS only lets apps scan freely while they are on screen, so the app scans while open. Times it wasn't open show as “not scanning” on timelines.\n\nPhones, AirPods and watches switch to a new random address about every 15 minutes. With “Combine devices that change address” on, a new address that appears just as a look-alike goes quiet joins that device instead of becoming a new one. Wrong guesses can be split off on the device's page.")
                 }
+
+                ExperimentSettingsSection()
 
                 Section {
                     if let stats {
@@ -61,7 +64,12 @@ struct SettingsView: View {
 
                 Section {
                     Button("Delete unstarred profiles with nothing saved") { confirmCleanup = true }
-                    Button("Delete everything", role: .destructive) { confirmDeleteAll = true }
+                    Button("Delete everything", role: .destructive) {
+                        Task {
+                            journalCount = (try? await app.persistence.experimentCount()) ?? 0
+                            confirmDeleteAll = true
+                        }
+                    }
                 } header: {
                     Text("Clean up")
                 } footer: {
@@ -108,14 +116,14 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text("Deletes every profile that isn't starred and has no nickname, notes, category, GATT read, saved log, address or merge. This can't be undone.")
+                Text("Deletes every profile that isn't starred and has no nickname, notes, category, GATT read, saved log, address, merge, pin, journal entry or snapshot. This can't be undone.")
             }
             .confirmationDialog("Delete everything?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("Delete all data", role: .destructive) {
                     Task { message = await app.perform { try await $0.deleteEverything() } ?? "All data deleted." }
                 }
             } message: {
-                Text("Every profile, sighting, note and saved read is deleted. Export first if you might want it back.")
+                Text("Every profile, sighting, note and saved read is deleted\(journalCount > 0 ? ", including \(journalCount) experiment journal entr\(journalCount == 1 ? "y" : "ies")" : ""). Export first if you might want it back.")
             }
             .alert("Done", isPresented: .init(get: { message != nil }, set: { if !$0 { message = nil } })) {
             } message: { Text(message ?? "") }

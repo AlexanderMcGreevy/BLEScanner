@@ -132,6 +132,16 @@ struct MergeSection: View {
                                     .buttonStyle(.bordered).controlSize(.small)
                             }
                         }
+                        .confirmationDialog("Split off this address?",
+                                            isPresented: .init(get: { pendingSplit?.id == info.id }, set: { if !$0 { pendingSplit = nil } }),
+                                            titleVisibility: .visible, presenting: pendingSplit) { info in
+                            let later = ids.filter { $0.firstSeen >= info.firstSeen }.map(\.id)
+                            Button(later.count > 1 ? "Split off this and the \(later.count - 1) after it" : "Split it off") {
+                                Task { onError(await app.perform { try await $0.splitOff(later) }) }
+                            }
+                        } message: { _ in
+                            Text("Its sightings move to a new profile. Your notes, nickname and saved data stay here.")
+                        }
                     }
                 }
             } header: {
@@ -140,15 +150,6 @@ struct MergeSection: View {
                 if ids.count > 1 {
                     Text("Each line is one address iOS saw. New addresses that appeared just as the previous one went quiet were combined automatically. If one isn't this device, split it off.")
                 }
-            }
-            .confirmationDialog("Split off this address?", isPresented: .init(get: { pendingSplit != nil }, set: { if !$0 { pendingSplit = nil } }),
-                                titleVisibility: .visible, presenting: pendingSplit) { info in
-                let later = ids.filter { $0.firstSeen >= info.firstSeen }.map(\.id)
-                Button(later.count > 1 ? "Split off this and the \(later.count - 1) after it" : "Split it off") {
-                    Task { onError(await app.perform { try await $0.splitOff(later) }) }
-                }
-            } message: { _ in
-                Text("Its sightings move to a new profile. Your notes, nickname and saved data stay here.")
             }
         }
     }
@@ -191,6 +192,7 @@ struct ExportDeleteSection: View {
     let onError: (String?) -> Void
     @Environment(AppModel.self) private var app
     @State private var confirmingDelete = false
+    @State private var journalCount = 0
 
     var body: some View {
         Section {
@@ -203,19 +205,24 @@ struct ExportDeleteSection: View {
                       preview: SharePreview("\(summary.displayName) sightings (CSV)")) {
                 Label("Export sightings (CSV)", systemImage: "tablecells")
             }
-            Button("Delete this profile", role: .destructive) { confirmingDelete = true }
-        } header: {
-            Text("Export and delete")
-        }
-        .confirmationDialog("Delete \(summary.displayName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
+            Button("Delete this profile", role: .destructive) {
                 Task {
-                    let error = await app.perform { try await $0.deleteProfile(summary.id) }
-                    if let error { onError(error) } else { onDeleted() }
+                    journalCount = (try? await app.persistence.experimentCount(profileID: summary.id)) ?? 0
+                    confirmingDelete = true
                 }
             }
-        } message: {
-            Text("Its sightings, notes, saved reads and addresses are deleted too. This can't be undone. If the device is still nearby it will get a new, empty profile.")
+            .confirmationDialog("Delete \(summary.displayName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    Task {
+                        let error = await app.perform { try await $0.deleteProfile(summary.id) }
+                        if let error { onError(error) } else { onDeleted() }
+                    }
+                }
+            } message: {
+                Text("Its sightings, notes, saved reads, addresses\(journalCount > 0 ? ", \(journalCount) journal entr\(journalCount == 1 ? "y" : "ies")" : ""), snapshots and known commands are deleted too. This can't be undone. If the device is still nearby it will get a new, empty profile.")
+            }
+        } header: {
+            Text("Export and delete")
         }
     }
 }

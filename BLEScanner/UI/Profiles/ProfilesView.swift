@@ -126,11 +126,16 @@ struct MergeSuggestionRow: View {
     let info: MergeSuggestionInfo
     @Environment(AppModel.self) private var app
     @State private var confirming = false
+    @State private var reviewingPin = false
+    @State private var coveredIDs: [UUID] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("“\(info.keepLabel)” and “\(info.absorbLabel)”").font(.subheadline.weight(.semibold))
             Text(info.suggestion.reason).font(.caption).foregroundStyle(.secondary)
+            if info.involvesPinned {
+                Label("One of these is “My device”", systemImage: "pin.fill").font(.caption).foregroundStyle(.orange)
+            }
             HStack {
                 Button("Merge…") { confirming = true }
                     .buttonStyle(.borderedProminent)
@@ -143,11 +148,40 @@ struct MergeSuggestionRow: View {
         }
         .padding(.vertical, 2)
         .confirmationDialog("Merge these profiles?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Merge into “\(info.keepLabel)”") {
-                Task { await app.perform { try await $0.merge(keep: info.suggestion.keep, absorb: info.suggestion.absorb) } }
+            if info.involvesPinned {
+                // A pinned profile merged with an unpinned one: defaults to unpinned.
+                Button("Merge, not pinned") { merge(keepPinned: false) }
+                Button("Merge and keep “My device”…") {
+                    Task {
+                        let keep = (try? await app.persistence.peripheralIDs(of: info.suggestion.keep)) ?? []
+                        let absorb = (try? await app.persistence.peripheralIDs(of: info.suggestion.absorb)) ?? []
+                        coveredIDs = keep + absorb
+                        reviewingPin = true
+                    }
+                }
+            } else {
+                Button("Merge into “\(info.keepLabel)”") { merge(keepPinned: nil) }
             }
         } message: {
-            Text("The newer profile's sightings, notes and addresses move into the older one. You can undo this later.")
+            Text(info.involvesPinned
+                 ? "One of these is pinned as “My device”. After merging, the result is not pinned unless you choose to keep the pin."
+                 : "The newer profile's sightings, notes and addresses move into the older one. You can undo this later.")
+        }
+        .alert("Keep “My device” on the merged profile?", isPresented: $reviewingPin) {
+            Button("Keep pinned", role: .destructive) { merge(keepPinned: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Experiment mode will be able to write to all of these:\n\n“\(info.keepLabel)”\n“\(info.absorbLabel)”\n\n"
+                 + coveredIDs.map(\.uuidString).joined(separator: "\n")
+                 + "\n\nOnly keep the pin if every one of these is your device.")
+        }
+    }
+
+    private func merge(keepPinned: Bool?) {
+        Task {
+            await app.perform { [info] in
+                try await $0.merge(keep: info.suggestion.keep, absorb: info.suggestion.absorb, keepPinned: keepPinned)
+            }
         }
     }
 }

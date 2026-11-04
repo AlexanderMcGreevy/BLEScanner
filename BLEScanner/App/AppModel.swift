@@ -22,6 +22,19 @@ final class AppModel {
     /// Bumped whenever data changes because of something the owner did, so open screens reload.
     private(set) var dataVersion = 0
 
+    // MARK: Experiment mode state
+
+    /// The only way writing becomes possible. Never saved: off at every launch
+    /// and every time the app leaves the screen.
+    private(set) var experimentModeOn = false
+    /// The second, separate switch for firmware-update channels. Same lifetime.
+    private(set) var firmwareWritesAllowed = false
+    /// "Try again with these bytes" from the journal: opens the write panel
+    /// pre-filled the next time that device's explorer is open. Never sends.
+    var writeDraft: WriteDraft?
+    /// The only code that writes to devices; it reads the gate's facts itself.
+    private(set) var writer: ExperimentWriter!
+
     var keepScreenAwake: Bool {
         didSet {
             UserDefaults.standard.set(keepScreenAwake, forKey: "keepScreenAwake")
@@ -58,6 +71,26 @@ final class AppModel {
         var linking = RotationLinker.Settings()
         linking.isEnabled = follow
         recorder = SightingRecorder(persistence: persistence, live: live, location: location, linking: linking)
+        writer = ExperimentWriter { [weak self, persistence] peripheralID in
+            let flags = await MainActor.run { (self?.experimentModeOn ?? false, self?.firmwareWritesAllowed ?? false) }
+            let facts = (try? await persistence.gateFacts(forPeripheral: peripheralID)) ?? (pinned: [], known: KnownCommands())
+            return WriteGateState(experimentModeOn: flags.0, firmwareWritesAllowed: flags.1,
+                                  pinnedPeripheralIDs: facts.pinned, knownCommands: facts.known)
+        }
+    }
+
+    /// Call only after the owner confirmed the safety checklist.
+    func enableExperimentMode() {
+        experimentModeOn = true
+    }
+
+    func disableExperimentMode() {
+        experimentModeOn = false
+        firmwareWritesAllowed = false
+    }
+
+    func setFirmwareWritesAllowed(_ allowed: Bool) {
+        firmwareWritesAllowed = allowed && experimentModeOn
     }
 
     func launch() async {
@@ -109,7 +142,10 @@ final class AppModel {
         Task {
             switch phase {
             case .active: if !isPausedByOwner { await startScanning() }
-            case .background: await stopScanning()
+            case .background:
+                // Experiment mode never survives leaving the app.
+                disableExperimentMode()
+                await stopScanning()
             default: break
             }
         }

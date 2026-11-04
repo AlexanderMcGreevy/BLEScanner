@@ -18,6 +18,12 @@ struct ConnectSection: View {
                 Label(live == nil ? "Connect (not in range)" : "Connect and explore…", systemImage: "link")
             }
             .disabled(live == nil)
+            // On the row, not the section: a dialog on a section takes on the header's capitals.
+            .confirmationDialog("Connect to this device?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Connect") { showExplorer = true }
+            } message: {
+                Text("Connecting can trigger a pairing prompt and may briefly interrupt the device's own app.")
+            }
             if let snapshot {
                 NavigationLink {
                     SavedSnapshotView(snapshot: snapshot)
@@ -32,12 +38,7 @@ struct ConnectSection: View {
         } header: {
             Text("Connect")
         } footer: {
-            Text("Connecting shows what the device exposes: services (groups of values) and characteristics (single values you can read or subscribe to). The app only reads; it never changes anything on the device.")
-        }
-        .confirmationDialog("Connect to this device?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Connect") { showExplorer = true }
-        } message: {
-            Text("Connecting can trigger a pairing prompt and may briefly interrupt the device's own app.")
+            Text("Connecting shows what the device exposes: services (groups of values) and characteristics (single values you can read or subscribe to). The app only reads, unless you turn on Experiment mode and mark the device “My device”.")
         }
         .navigationDestination(isPresented: $showExplorer) {
             if let live { GATTExplorerView(profileID: profileID, peripheralID: live.peripheralID) }
@@ -50,6 +51,9 @@ struct GATTExplorerView: View {
     @Environment(AppModel.self) private var app
     @State private var model: GATTModel
     @State private var message: String?
+    @State private var writing: WritePanelTarget?
+    @State private var buttonTest = false
+    @State private var showingSnapshots = false
 
     init(profileID: UUID, peripheralID: UUID) {
         _model = State(initialValue: GATTModel(profileID: profileID, peripheralID: peripheralID))
@@ -71,10 +75,27 @@ struct GATTExplorerView: View {
             } footer: {
                 Text("Values read here are saved on the profile automatically. Live logs are only kept if you tap “Save this log”.")
             }
+            if model.isConnected {
+                Section {
+                    Button { Task { await snapshot() } } label: { Label("Take snapshot", systemImage: "camera.metering.matrix") }
+                        .disabled(model.isSnapshotting)
+                    Button { buttonTest = true } label: { Label("Button-press test…", systemImage: "hand.point.up.left") }
+                    Button { showingSnapshots = true } label: { Label("Snapshots and compare", systemImage: "square.split.2x1") }
+                    Button { Task { await model.subscribeAll(app: app) } } label: {
+                        Label("Subscribe to all notifications", systemImage: "bell")
+                    }
+                    ExperimentStatusView(modeOn: app.experimentModeOn, pinned: model.isPinned, connected: model.isConnected)
+                } header: {
+                    Text("Experiments")
+                } footer: {
+                    Text("A snapshot reads every value at once. The button-press test takes one, waits while you press a button on the device, takes another and shows what changed. Neither writes anything.")
+                }
+            }
             ForEach(model.services) { service in
                 Section {
                     ForEach(service.characteristics) { characteristic in
-                        CharacteristicRow(characteristic: characteristic, model: model, onMessage: { message = $0 })
+                        CharacteristicRow(characteristic: characteristic, model: model, onMessage: { message = $0 },
+                                          onWrite: { writing = WritePanelTarget(id: characteristic.id) })
                     }
                     if service.characteristics.isEmpty { Text("No characteristics").foregroundStyle(.secondary) }
                 } header: {
@@ -96,8 +117,46 @@ struct GATTExplorerView: View {
             }
         }
         .onDisappear { Task { await model.disconnect(app: app) } }
+        .task(id: app.dataVersion) { await model.refreshPin(app: app) }
+        // "Try again" from the journal (or a known command) opens the panel filled in. It never sends.
+        .onChange(of: model.isConnected) { openDraftIfAny() }
+        .sheet(item: $writing) { target in
+            WritePanelView(model: model, characteristicID: target.id, prefill: target.prefill, prefillType: target.prefillType)
+        }
+        .sheet(isPresented: $buttonTest) { ButtonPressTestView(model: model) }
+        .sheet(isPresented: $showingSnapshots) {
+            NavigationStack {
+                SnapshotListView(profileID: model.profileID)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingSnapshots = false } } }
+            }
+        }
         .alert("Note", isPresented: .init(get: { message != nil }, set: { if !$0 { message = nil } })) {
         } message: { Text(message ?? "") }
+    }
+}
+
+/// Which characteristic the write panel is for, and anything to fill in.
+struct WritePanelTarget: Identifiable {
+    let id: String
+    var prefill: Data?
+    var prefillType: WriteType?
+}
+
+extension GATTExplorerView {
+    private func snapshot() async {
+        let snapshot = await model.takeSnapshot(.manual, app: app)
+        message = snapshot.map { "Saved a snapshot of \($0.readableCount) values. Take another later and compare them under “Snapshots and compare”." }
+            ?? "Couldn't take a snapshot."
+    }
+
+    private func openDraftIfAny() {
+        guard model.isConnected, let draft = app.writeDraft, draft.profileID == model.profileID else { return }
+        app.writeDraft = nil
+        if let id = model.characteristicID(for: draft.target) {
+            writing = WritePanelTarget(id: id, prefill: draft.bytes, prefillType: draft.writeType)
+        } else {
+            message = "That characteristic isn't on this connection, so the saved bytes couldn't be filled in."
+        }
     }
 }
 
@@ -105,6 +164,7 @@ struct CharacteristicRow: View {
     let characteristic: GATTCharacteristicInfo
     let model: GATTModel
     let onMessage: (String) -> Void
+    var onWrite: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -118,8 +178,15 @@ struct CharacteristicRow: View {
                 Spacer()
                 if model.busy.contains(id) { ProgressView() }
             }
+            if let description = characteristic.userDescription {
+                Text("The device calls it “\(description)”").font(.caption)
+            }
             HStack {
                 ForEach(characteristic.properties, id: \.self) { Tag($0.label, color: .secondary) }
+            }
+            if let target = model.refs[id], let firmware = FirmwareBlocklist.match(target) {
+                Label("Firmware update (\(firmware.name)): can permanently damage the device", systemImage: "exclamationmark.octagon.fill")
+                    .font(.caption).foregroundStyle(.red)
             }
             if let error = characteristic.lastError {
                 Label(error, systemImage: "lock.fill").font(.caption).foregroundStyle(.red)
@@ -145,9 +212,18 @@ struct CharacteristicRow: View {
                     // A sheet, not a push: leaving the explorer screen disconnects.
                     Button("Log (\(count))") { showingLog = true }
                 }
+                if characteristic.canWrite, let onWrite {
+                    Button("Write…", systemImage: "square.and.pencil", action: onWrite)
+                        .tint(.orange)
+                        .disabled(!app.experimentModeOn || !model.isPinned || !model.isConnected)
+                }
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            if characteristic.canWrite, onWrite != nil,
+               let missing = ExperimentStatusView.missing(modeOn: app.experimentModeOn, pinned: model.isPinned, connected: model.isConnected) {
+                Text("Writable. " + missing).font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
         .sheet(isPresented: $showingLog) {

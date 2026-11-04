@@ -19,6 +19,14 @@ final class FakeScanner: BLEScanning {
         var rotateEvery: Int? = nil
         /// Signal drifts up and down by this many dB over about 40 s, as if the device were moving.
         var drift: Int = 0
+        /// The device's own descriptions of characteristics (descriptor 2901).
+        var descriptions: [String: String] = [:]
+        /// Subscribing streams a made-up heart-rate value every second (false: only reactions are sent).
+        var streamsHeartRate = true
+        /// What a write does to the pretend device: updates `values`, returns the IDs that changed.
+        var reaction: @Sendable (_ characteristicID: String, _ written: Data, _ values: inout [String: Data?]) -> [String] = { _, _, _ in [] }
+        /// Values that change by themselves over time (like a door being opened), given what's stored.
+        var live: @Sendable (_ characteristicID: String, _ stored: Data?, _ now: Date) -> Data? = { _, stored, _ in stored }
 
         /// The peripheral ID iOS would show at this tick.
         func peripheralID(at tick: Int) -> UUID {
@@ -103,18 +111,30 @@ final class FakeScanner: BLEScanning {
             withUnsafeBytes(of: device.id.uuid) { Array($0.prefix(14)) } == withUnsafeBytes(of: peripheralID.uuid) { Array($0.prefix(14)) }
         }
         guard let device = state.withLock({ $0.devices.first(where: matches) }) else { throw BLEError.notInRange }
-        return FakeGATTSession(device: device)
+        return FakeGATTSession(device: device, peripheralID: peripheralID)
     }
 }
 
 final class FakeGATTSession: GATTSession {
-    let peripheralID: UUID
-    private let device: FakeScanner.FakeDevice
-    private let state = Mutex<(continuation: AsyncStream<GATTSessionEvent>.Continuation?, tasks: [String: Task<Void, Never>])>((nil, [:]))
+    struct State {
+        var continuation: AsyncStream<GATTSessionEvent>.Continuation?
+        var tasks: [String: Task<Void, Never>] = [:]
+        var values: [String: Data?]
+        var subscribed: Set<String> = []
+        /// Every write that reached this pretend device, oldest first (for tests).
+        var received: [WriteRequest] = []
+        /// Scripted failure for the next write, as (domain, code).
+        var failNextWrite: (String, Int)?
+    }
 
-    init(device: FakeScanner.FakeDevice) {
+    let peripheralID: UUID
+    let device: FakeScanner.FakeDevice
+    let state: Mutex<State>
+
+    init(device: FakeScanner.FakeDevice, peripheralID: UUID? = nil) {
         self.device = device
-        peripheralID = device.id
+        self.peripheralID = peripheralID ?? device.id
+        state = Mutex(State(values: device.values))
     }
 
     func events() -> AsyncStream<GATTSessionEvent> {
@@ -125,17 +145,26 @@ final class FakeGATTSession: GATTSession {
 
     func discoverAll() async throws -> [GATTServiceInfo] {
         try await Task.sleep(for: .milliseconds(400))
-        return device.services
+        return device.services.map { service in
+            var service = service
+            for index in service.characteristics.indices {
+                service.characteristics[index].userDescription = device.descriptions[service.characteristics[index].id]
+            }
+            return service
+        }
     }
 
     func read(_ characteristicID: String) async throws -> Data {
         try await Task.sleep(for: .milliseconds(150))
-        guard let entry = device.values[characteristicID] else { throw BLEError.notReadable }
-        guard let value = entry else { throw FakeError.insufficientAuthentication }
+        let stored = state.withLock { $0.values[characteristicID] }
+        guard let entry = stored else { throw BLEError.notReadable }
+        guard let value = device.live(characteristicID, entry, Date()) else { throw FakeError.insufficientAuthentication }
         return value
     }
 
     func subscribe(_ characteristicID: String) async throws {
+        state.withLock { _ = $0.subscribed.insert(characteristicID) }
+        guard device.streamsHeartRate else { return }
         let task = Task { [weak self] in
             var beat = 60
             while !Task.isCancelled {
@@ -153,7 +182,10 @@ final class FakeGATTSession: GATTSession {
     }
 
     func unsubscribe(_ characteristicID: String) {
-        state.withLock { $0.tasks.removeValue(forKey: characteristicID)?.cancel() }
+        state.withLock {
+            $0.subscribed.remove(characteristicID)
+            $0.tasks.removeValue(forKey: characteristicID)?.cancel()
+        }
     }
 
     func disconnect() {
@@ -163,6 +195,37 @@ final class FakeGATTSession: GATTSession {
             $0.continuation?.yield(.disconnected(reason: nil))
             $0.continuation?.finish()
         }
+    }
+
+    // MARK: Experiment mode (called only by ExperimentWriter, after its gate)
+
+    func characteristicInfo(_ id: String) -> GATTCharacteristicInfo? {
+        device.services.lazy.flatMap(\.characteristics).first { $0.id == id }.map {
+            var info = $0
+            info.userDescription = device.descriptions[id]
+            return info
+        }
+    }
+
+    /// Pretends the device received a write. Returns true when it "confirmed".
+    func receive(_ request: WriteRequest) async throws -> Bool {
+        try await Task.sleep(for: .milliseconds(200))
+        let (failure, changed, continuation): ((String, Int)?, [String], AsyncStream<GATTSessionEvent>.Continuation?) = state.withLock {
+            $0.received.append(request)
+            if let failure = $0.failNextWrite {
+                $0.failNextWrite = nil
+                return (failure, [], nil)
+            }
+            let changed = device.reaction(request.characteristicID, request.bytes, &$0.values)
+            return (nil, changed.filter($0.subscribed.contains), $0.continuation)
+        }
+        if let (domain, code) = failure {
+            throw NSError(domain: domain, code: code, userInfo: [NSLocalizedDescriptionKey: "Scripted failure"])
+        }
+        for id in changed {
+            if let value = try? await read(id) { continuation?.yield(.value(characteristicID: id, data: value, at: Date())) }
+        }
+        return request.writeType == .withResponse
     }
 
     enum FakeError: LocalizedError {
@@ -257,6 +320,61 @@ extension FakeScanner {
                        AdvertisementSnapshot(manufacturerData: Data([0x4C, 0x00, 0x10, 0x05, 0x01, 0x18,
                                                                      UInt8((tick * 5) & 0xFF), 0x3C, 0x00]),
                                              isConnectable: false)
+                   }),
+        // A washing machine with a made-up protocol, so experiment mode can be tried without one:
+        // a status value (door, program, running) that notifies, a command it reacts to,
+        // a "Factory reset" setting (labelled suspicious) and a firmware-update channel (blocked).
+        FakeDevice(id: UUID(uuidString: "9A1F0000-0000-4000-8000-000000000009")!, peripheralName: "WSH-2041", baseRSSI: -55,
+                   advertisement: { _ in
+                       AdvertisementSnapshot(localName: "WSH-2041", manufacturerData: Data([0xFF, 0xFF, 0x02, 0x01]),
+                                             serviceUUIDs: ["7E570000-0000-4000-8000-00000000AAAA"], isConnectable: true)
+                   },
+                   services: [
+                       GATTServiceInfo(id: "s0", uuid: "180A", isPrimary: true, characteristics: [
+                           GATTCharacteristicInfo(id: "s0.c0", uuid: "2A29", properties: [.read]),
+                           GATTCharacteristicInfo(id: "s0.c1", uuid: "2A24", properties: [.read]),
+                       ]),
+                       GATTServiceInfo(id: "s1", uuid: "7E570000-0000-4000-8000-00000000AAAA", isPrimary: true, characteristics: [
+                           GATTCharacteristicInfo(id: "s1.c0", uuid: "7E570001-0000-4000-8000-00000000AAAA", properties: [.read, .notify],
+                                                  descriptors: [GATTDescriptorInfo(id: "s1.c0.d0", uuid: "2902"), GATTDescriptorInfo(id: "s1.c0.d1", uuid: "2901")]),
+                           GATTCharacteristicInfo(id: "s1.c1", uuid: "7E570002-0000-4000-8000-00000000AAAA", properties: [.write, .writeWithoutResponse],
+                                                  descriptors: [GATTDescriptorInfo(id: "s1.c1.d0", uuid: "2901")]),
+                           GATTCharacteristicInfo(id: "s1.c2", uuid: "7E570003-0000-4000-8000-00000000AAAA", properties: [.read, .write],
+                                                  descriptors: [GATTDescriptorInfo(id: "s1.c2.d0", uuid: "2901")]),
+                       ]),
+                       GATTServiceInfo(id: "s2", uuid: "FE59", isPrimary: true, characteristics: [
+                           GATTCharacteristicInfo(id: "s2.c0", uuid: "8EC90003-F315-4F60-9FB8-838830DAEA50", properties: [.write, .indicate]),
+                       ]),
+                   ],
+                   values: [
+                       "s0.c0": Data("Unknown Appliance Co".utf8),
+                       "s0.c1": Data("WSH-2041".utf8),
+                       "s1.c0": Data([0x00, 0x03, 0x00, 0x00]),   // door, program, running, last command
+                       "s1.c2": Data([0x00]),
+                   ],
+                   descriptions: ["s1.c0": "Status", "s1.c1": "Command", "s1.c2": "Factory reset"],
+                   streamsHeartRate: false,
+                   reaction: { id, written, values in
+                       switch id {
+                       case "s1.c1":
+                           // Pretend 0x01 means "start" and 0x00 "stop"; anything is echoed as the last command.
+                           var status = [UInt8]((values["s1.c0"] ?? nil) ?? Data([0, 0, 0, 0]))
+                           status[3] = written.first ?? 0
+                           if written.first == 0x01 { status[2] = 1 } else if written.first == 0x00 { status[2] = 0 }
+                           values["s1.c0"] = Data(status)
+                           return ["s1.c0"]
+                       case "s1.c2":
+                           values["s1.c2"] = written
+                           return []
+                       default:
+                           return []
+                       }
+                   },
+                   live: { id, stored, now in
+                       // The door byte flips every 15 seconds, as if someone were opening and closing it.
+                       guard id == "s1.c0", var bytes = stored.map([UInt8].init), !bytes.isEmpty else { return stored }
+                       bytes[0] = UInt8(Int(now.timeIntervalSince1970 / 15) % 2)
+                       return Data(bytes)
                    }),
         // An Eddystone beacon.
         FakeDevice(id: UUID(uuidString: "6A1F0000-0000-4000-8000-000000000006")!, peripheralName: nil, baseRSSI: -85,

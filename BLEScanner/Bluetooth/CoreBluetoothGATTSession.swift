@@ -3,7 +3,8 @@ import CoreBluetooth
 import Foundation
 
 /// A connection to one device: discovers its GATT tree, reads values and
-/// subscribes to notifications. There is no write method, on purpose.
+/// subscribes to notifications. It has no write method of its own: experiment
+/// mode's `ExperimentWriter` (the only code that writes) uses `performWrite`.
 ///
 /// CoreBluetooth reports results through delegate callbacks; this class turns
 /// each request into an `async` call by parking a continuation until the
@@ -23,6 +24,9 @@ final class CoreBluetoothGATTSession: NSObject, GATTSession, CBPeripheralDelegat
     private var characteristicsLeft = 0
     private var reads: [String: CheckedContinuation<Data, Error>] = [:]
     private var subscribes: [String: CheckedContinuation<Void, Error>] = [:]
+    private var writes: [String: CheckedContinuation<Bool, Error>] = [:]
+    /// User-description descriptors (2901) still being read during discovery.
+    private var descriptionsLeft = 0
     private var eventContinuation: AsyncStream<GATTSessionEvent>.Continuation?
     private var isDisconnected = false
     /// Each request gets a token so a timeout only cancels the request that started it.
@@ -137,6 +141,8 @@ final class CoreBluetoothGATTSession: NSObject, GATTSession, CBPeripheralDelegat
         reads.removeAll()
         for (_, subscribe) in subscribes { subscribe.resume(throwing: BLEError.disconnected) }
         subscribes.removeAll()
+        for (_, write) in writes { write.resume(throwing: BLEError.disconnected) }
+        writes.removeAll()
         eventContinuation?.yield(.disconnected(reason: reason))
         eventContinuation?.finish()
     }
@@ -167,11 +173,38 @@ final class CoreBluetoothGATTSession: NSObject, GATTSession, CBPeripheralDelegat
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverDescriptorsFor characteristic: CBCharacteristic, error: Error?) {
         characteristicsLeft -= 1
+        // The device's own name for the characteristic ("user description", 2901),
+        // which helps spot risky ones like "Factory reset". Read it if offered.
+        for descriptor in characteristic.descriptors ?? [] where descriptor.uuid == CBUUID(string: CBUUIDCharacteristicUserDescriptionString) {
+            descriptionsLeft += 1
+            peripheral.readValue(for: descriptor)
+        }
+        if descriptionsLeft > 0 {
+            // Don't let a slow or protected description hold up discovery.
+            queue.asyncAfter(deadline: .now() + 5) {
+                self.descriptionsLeft = 0
+                self.finishDiscoveryIfDone()
+            }
+        }
+        finishDiscoveryIfDone()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor descriptor: CBDescriptor, error: Error?) {
+        descriptionsLeft = max(0, descriptionsLeft - 1)
         finishDiscoveryIfDone()
     }
 
     private func finishDiscoveryIfDone() {
-        if servicesLeft <= 0, characteristicsLeft <= 0 { finishDiscovery() }
+        if servicesLeft <= 0, characteristicsLeft <= 0, descriptionsLeft <= 0 { finishDiscovery() }
+    }
+
+    private static func userDescription(of characteristic: CBCharacteristic) -> String? {
+        let descriptor = characteristic.descriptors?.first { $0.uuid == CBUUID(string: CBUUIDCharacteristicUserDescriptionString) }
+        switch descriptor?.value {
+        case let text as String: return text.isEmpty ? nil : text
+        case let data as Data: return String(data: data, encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 }
+        default: return nil
+        }
     }
 
     private func finishDiscovery() {
@@ -190,9 +223,10 @@ final class CoreBluetoothGATTSession: NSObject, GATTSession, CBPeripheralDelegat
                 let descriptors = (characteristic.descriptors ?? []).enumerated().map { d, descriptor in
                     GATTDescriptorInfo(id: "\(id).d\(d)", uuid: descriptor.uuid.uuidString)
                 }
-                characteristics.append(GATTCharacteristicInfo(
-                    id: id, uuid: characteristic.uuid.uuidString,
-                    properties: Self.properties(characteristic.properties), descriptors: descriptors))
+                var info = GATTCharacteristicInfo(id: id, uuid: characteristic.uuid.uuidString,
+                                                  properties: Self.properties(characteristic.properties), descriptors: descriptors)
+                info.userDescription = Self.userDescription(of: characteristic)
+                characteristics.append(info)
             }
             tree.append(GATTServiceInfo(id: "s\(s)", uuid: service.uuid.uuidString, isPrimary: service.isPrimary,
                                         characteristics: characteristics))
@@ -220,6 +254,64 @@ final class CoreBluetoothGATTSession: NSObject, GATTSession, CBPeripheralDelegat
             // No read was waiting, so this is a notification.
             eventContinuation?.yield(.value(characteristicID: id, data: value, at: Date()))
         }
+    }
+
+    // MARK: Experiment mode (used only by ExperimentWriter, after its gate)
+
+    /// What the live connection says about a characteristic (its properties and description).
+    func characteristicInfo(_ id: String) async -> GATTCharacteristicInfo? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                guard let characteristic = self.characteristicsByID[id] else { return continuation.resume(returning: nil) }
+                var info = GATTCharacteristicInfo(id: id, uuid: characteristic.uuid.uuidString,
+                                                  properties: Self.properties(characteristic.properties))
+                info.userDescription = Self.userDescription(of: characteristic)
+                continuation.resume(returning: info)
+            }
+        }
+    }
+
+    /// The most bytes one write of this type can carry on this connection.
+    func maximumWriteLength(_ type: WriteType) async -> Int {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.peripheral.maximumWriteValueLength(for: type == .withResponse ? .withResponse : .withoutResponse))
+            }
+        }
+    }
+
+    /// Runs one write. `send` does the actual sending (it lives in ExperimentWriter);
+    /// this waits for the device's confirmation when there is one. No retries.
+    /// Returns true when the device confirmed (write with response).
+    func performWrite(_ id: String, type: WriteType,
+                      send: @escaping @Sendable (CBPeripheral, CBCharacteristic, CBCharacteristicWriteType) -> Void) async throws -> Bool {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+            queue.async {
+                guard !self.isDisconnected else { return continuation.resume(throwing: BLEError.disconnected) }
+                guard let characteristic = self.characteristicsByID[id] else { return continuation.resume(throwing: BLEError.notReadable) }
+                switch type {
+                case .withoutResponse:
+                    // iOS queues these; when its queue is full it says so here, and the owner can try again.
+                    guard self.peripheral.canSendWriteWithoutResponse else { return continuation.resume(throwing: BLEError.busy) }
+                    send(self.peripheral, characteristic, .withoutResponse)
+                    continuation.resume(returning: false)
+                case .withResponse:
+                    guard self.writes[id] == nil else { return continuation.resume(throwing: BLEError.busy) }
+                    self.writes[id] = continuation
+                    send(self.peripheral, characteristic, .withResponse)
+                    // Long, because the first write to a protected characteristic can wait on the pairing prompt.
+                    self.onTimeout("write " + id, self.makeToken("write " + id), after: Self.readTimeout) {
+                        self.writes.removeValue(forKey: id)?.resume(throwing: BLEError.timeout("Writing"))
+                    }
+                }
+            }
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let id = idsByCharacteristic[ObjectIdentifier(characteristic)], let write = writes.removeValue(forKey: id) else { return }
+        tokens["write " + id] = nil
+        if let error { write.resume(throwing: error) } else { write.resume(returning: true) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
